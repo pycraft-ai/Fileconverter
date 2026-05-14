@@ -1,7 +1,7 @@
 from flask import Flask
 from config import Config
 from database.db_manager import DatabaseManager
-
+import os
 # 导入蓝图
 from routes.auth import auth_bp
 from routes.converter import converter_bp
@@ -28,10 +28,17 @@ def server_error(e):
 
 
 if __name__ == '__main__':
-    # 初始化数据库（创建表和管理员账户）
-    print("正在初始化数据库...")
-    DatabaseManager.initialize_database()
-    print("数据库初始化完成")
+    # 只在 reloader 子进程中执行初始化，避免重复
+    if os.environ.get('WERKZEUG_RUN_MAIN') == 'true':
+        # 清理 pywin32 gen_py 缓存，避免 Word 转 PDF 时报 CLSIDToClassMap 错误
+        import shutil
+        gen_py_path = os.path.join(os.environ.get('TEMP', ''), 'gen_py')
+        if os.path.exists(gen_py_path):
+            shutil.rmtree(gen_py_path, ignore_errors=True)
+
+        print("正在初始化数据库...")
+        DatabaseManager.initialize_database()
+        print("数据库初始化完成")
 
     # 启动 Flask 开发服务器
-    app.run(host='0.0.0.0', port=5000, debug=True)
+    app.run(host='127.0.0.1', port=5000, debug=True)
