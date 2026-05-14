@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}注册 - 文件转化工具{% endblock %}
+{% block content %}
+<div class="row justify-content-center mt-5">
+    <div class="col-md-5 col-lg-4">
+        <div class="glass-card p-4 login-card">
+            <div class="text-center mb-4">
+                <div class="icon-circle" style="background: linear-gradient(135deg, #00b09b, #96c93d);">
+                    <i class="fas fa-user-plus fa-2x"></i>
+                </div>
+                <h3 class="fw-bold mt-3 gradient-text">创建账户</h3>
+                <p class="text-muted">注册后即可使用全部功能</p>
+            </div>
+            <form method="post" action="{{ url_for('auth.register') }}">
+                <div class="mb-3">
+                    <label for="username" class="form-label">
+                        <i class="fas fa-user me-1"></i>用户名
+                    </label>
+                    <div class="input-group input-group-glass">
+                        <span class="input-group-text"><i class="fas fa-user"></i></span>
+                        <input type="text" class="form-control" id="username"
+                               name="username" required autofocus placeholder="请输入用户名">
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label for="email" class="form-label">
+                        <i class="fas fa-envelope me-1"></i>邮箱
+                    </label>
+                    <div class="input-group input-group-glass">
+                        <span class="input-group-text"><i class="fas fa-envelope"></i></span>
+                        <input type="email" class="form-control" id="email"
+                               name="email" required placeholder="请输入邮箱">
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label for="password" class="form-label">
+                        <i class="fas fa-key me-1"></i>密码
+                    </label>
+                    <div class="input-group input-group-glass">
+                        <span class="input-group-text"><i class="fas fa-lock"></i></span>
+                        <input type="password" class="form-control" id="password"
+                               name="password" required placeholder="请输入密码">
+                    </div>
+                </div>
+                <div class="mb-4">
+                    <label for="confirm_password" class="form-label">
+                        <i class="fas fa-check-circle me-1"></i>确认密码
+                    </label>
+                    <div class="input-group input-group-glass">
+                        <span class="input-group-text"><i class="fas fa-check"></i></span>
+                        <input type="password" class="form-control" id="confirm_password"
+                               name="confirm_password" required placeholder="请再次输入密码">
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-gradient w-100 btn-lg"
+                        style="background: linear-gradient(135deg, #00b09b, #96c93d);">
+                    <i class="fas fa-user-plus me-2"></i>注册
+                </button>
+            </form>
+            <hr class="my-4">
+            <p class="text-center mb-0">
+                已有账户？
+                <a href="{{ url_for('auth.login') }}" class="link-gradient">
+                    去登录 <i class="fas fa-arrow-right ms-1"></i>
+                </a>
+            </p>
+        </div>
+    </div>
+</div>
+{% endblock %}
