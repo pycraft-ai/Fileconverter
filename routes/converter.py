@@ -1,5 +1,8 @@
 import os
+import re
 import uuid
+import zipfile
+from datetime import datetime
 from flask import Blueprint, render_template, request, jsonify, session, redirect, \
     url_for, flash, send_file
 from werkzeug.utils import secure_filename
@@ -75,6 +78,21 @@ MODE_TO_FUNCTION = {
 }
 
 
+def allowed_file(filename, mode):
+    """检查文件扩展名是否允许"""
+    if '.' not in filename:
+        return False
+    ext = filename.rsplit('.', 1)[1].lower()
+    allowed_exts = MODE_EXTENSIONS.get(mode)
+    if allowed_exts is None:
+        # directory 模式允许图片格式
+        return ext in ['jpg', 'jpeg', 'png', 'bmp', 'gif', 'tiff']
+    
+    # 处理多个扩展名的情况，去掉点号后比较
+    allowed_list = [e.strip().lstrip('.') for e in allowed_exts.split(',')]
+    return ext in allowed_list
+
+
 def login_required():
     """检查用户是否登录"""
     if 'username' not in session:
@@ -138,12 +156,32 @@ def convert():
     try:
         # 处理文件上传
         input_paths = []
+        print(f"调试 - mode: {mode}, input_type: {input_type}")
+        print(f"调试 - 请求文件: {list(request.files.keys())}")
+
         if input_type == 'file':
             file = request.files.get('file')
             if not file or file.filename == '':
                 return jsonify({'success': False, 'message': '请选择文件'})
-            filename = secure_filename(file.filename)
-            save_path = os.path.join(Config.UPLOAD_FOLDER, f'{task_id}_{filename}')
+            
+            # 验证文件类型
+            if not allowed_file(file.filename, mode):
+                return jsonify({'success': False, 'message': f'不支持的文件格式，请上传 {MODE_EXTENSIONS.get(mode)} 格式的文件'})
+            
+            # 检查文件大小（最大 50MB）
+            file.seek(0, 2)  # 移动到文件末尾
+            file_size = file.tell()
+            file.seek(0)  # 重置文件指针
+            if file_size > 50 * 1024 * 1024:
+                return jsonify({'success': False, 'message': '文件大小超过限制（最大 50MB）'})
+            
+            # 处理文件名，保留中文和特殊字符
+            original_filename = file.filename
+            # 获取文件扩展名
+            ext = os.path.splitext(original_filename)[1] if '.' in original_filename else ''
+            # 使用 UUID + 扩展名作为保存的文件名
+            filename = f'{task_id}{ext}'
+            save_path = os.path.join(Config.UPLOAD_FOLDER, filename)
             file.save(save_path)
             input_paths = [save_path]
 
@@ -151,12 +189,16 @@ def convert():
             files = request.files.getlist('files')
             if not files or len(files) == 0:
                 return jsonify({'success': False, 'message': '请选择文件'})
-            for file in files:
+            for i, file in enumerate(files):
                 if file and file.filename != '':
-                    filename = secure_filename(file.filename)
-                    save_path = os.path.join(
-                        Config.UPLOAD_FOLDER, f'{task_id}_{filename}'
-                    )
+                    # 验证文件类型
+                    if not allowed_file(file.filename, mode):
+                        return jsonify({'success': False, 'message': f'文件 "{file.filename}" 格式不支持'})
+                    
+                    original_filename = file.filename
+                    ext = os.path.splitext(original_filename)[1] if '.' in original_filename else ''
+                    filename = f'{task_id}_{i}{ext}'
+                    save_path = os.path.join(Config.UPLOAD_FOLDER, filename)
                     file.save(save_path)
                     input_paths.append(save_path)
 
@@ -166,10 +208,20 @@ def convert():
                 return jsonify({'success': False, 'message': '请选择文件'})
             dir_path = os.path.join(Config.UPLOAD_FOLDER, task_id)
             os.makedirs(dir_path, exist_ok=True)
-            for file in files:
+            file_count = 0
+            for i, file in enumerate(files):
                 if file and file.filename != '':
-                    filename = secure_filename(file.filename)
-                    file.save(os.path.join(dir_path, filename))
+                    # 验证文件类型（只允许图片）
+                    if not allowed_file(file.filename, mode):
+                        continue
+                    original_filename = file.filename
+                    ext = os.path.splitext(original_filename)[1] if '.' in original_filename else ''
+                    filename = f'{i}{ext}'
+                    save_full_path = os.path.join(dir_path, filename)
+                    file.save(save_full_path)
+                    file_count += 1
+            if file_count == 0:
+                return jsonify({'success': False, 'message': '没有有效的图片文件'})
             input_paths = [dir_path]
 
         # 确定输出路径
@@ -178,6 +230,29 @@ def convert():
                 Config.OUTPUT_FOLDER, f'{task_id}_merged.pdf'
             )
             result = Function.merge_pdf(input_paths, output_path)
+        elif mode == 'pdf转图片':
+            # PDF 转图片会生成多张图片，使用目录
+            output_dir = os.path.join(Config.OUTPUT_FOLDER, f'{task_id}_images')
+            os.makedirs(output_dir, exist_ok=True)
+            result = Function.pdf_to_image(input_paths[0], output_dir)
+            if result:
+                # 检查是否有生成的图片
+                image_files = [f for f in os.listdir(output_dir) if f.endswith('.jpg')]
+                if not image_files:
+                    return jsonify({'success': False, 'message': 'PDF转换失败，未生成图片'})
+                
+                # 将图片打包成 zip
+                zip_path = os.path.join(Config.OUTPUT_FOLDER, f'{task_id}_images.zip')
+                try:
+                    with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zipf:
+                        for img_file in image_files:
+                            zipf.write(os.path.join(output_dir, img_file), img_file)
+                    # 验证 ZIP 文件是否创建成功
+                    if not os.path.exists(zip_path) or os.path.getsize(zip_path) == 0:
+                        return jsonify({'success': False, 'message': 'ZIP打包失败'})
+                    output_path = zip_path
+                except Exception as zip_err:
+                    return jsonify({'success': False, 'message': f'ZIP打包失败: {str(zip_err)}'})
         elif input_type == 'directory':
             output_path = os.path.join(
                 Config.OUTPUT_FOLDER,
@@ -197,14 +272,21 @@ def convert():
                 base, _ = os.path.splitext(output_path)
                 output_path = base + ext
 
+            print(f"输出路径: {output_path}")
+
             func_name = MODE_TO_FUNCTION.get(mode)
             if not func_name:
                 return jsonify({'success': False, 'message': '无效的转换模式'})
 
-            result = getattr(Function, func_name)(input_paths[0], output_path)
+            try:
+                result = getattr(Function, func_name)(input_paths[0], output_path)
+            except Exception as conv_err:
+                print(f"转换异常: {conv_err}")
+                return jsonify({'success': False, 'message': f'转换过程出错: {str(conv_err)}'})
 
         if result:
             # 扣除使用次数（并检查返回值）
+            remaining_times = None
             if login_type == 'times':
                 success, msg = DatabaseManager.decrease_user_times(
                     session['username'], 1
@@ -212,23 +294,25 @@ def convert():
                 if not success:
                     print(f"扣减次数失败: {msg}")
                 else:
-                    print(f"扣减次数成功: {msg}")
-
-                # 重新从数据库获取最新用户信息，刷新 session
-                updated_user = DatabaseManager.get_user_by_username(
-                    session['username']
-                )
-                if updated_user:
-                    session['remaining_times'] = updated_user.get(
-                        'remaining_times', 0
-                    )
+                    # 从返回消息中提取最新的剩余次数
+                    match = re.search(r'当前剩余 (\d+) 次', msg)
+                    if match:
+                        remaining_times = int(match.group(1))
+            
+            # 重新获取用户信息以确保数据一致性
+            updated_user = DatabaseManager.get_user_by_username(session['username'])
+            if updated_user:
+                session['remaining_times'] = updated_user.get('remaining_times', remaining_times or 0)
+            else:
+                session['remaining_times'] = remaining_times or session.get('remaining_times', 0)
 
             return jsonify({
                 'success': True,
                 'message': '转换成功',
                 'download_url': url_for(
                     'converter.download', filename=os.path.basename(output_path)
-                )
+                ),
+                'remaining_times': remaining_times
             })
         else:
             return jsonify({'success': False, 'message': '转换失败，请检查文件格式或联系管理员'})

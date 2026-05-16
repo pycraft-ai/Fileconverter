@@ -23,20 +23,39 @@ class Function:
         Word 转 PDF
         注意: 需要本机安装 Microsoft Word，仅 Windows 可用
         """
+        import pythoncom  # 添加 COM 初始化
         try:
+            # 初始化 COM 组件（线程级别）
+            pythoncom.CoInitialize()
+
             from win32com.client import constants, gencache
             word = gencache.EnsureDispatch('Word.Application')
-            doc = word.Documents.Open(wordPath, ReadOnly=1)
+            word.DisplayAlerts = 0  # 不显示警告对话框
+            word.Visible = False    # 不显示 Word 窗口
+
+            # 转换为绝对路径并确保使用长路径格式
+            absWordPath = os.path.abspath(wordPath)
+            absPdfPath = os.path.abspath(pdfPath)
+
+            doc = word.Documents.Open(absWordPath, ReadOnly=1)
             doc.ExportAsFixedFormat(
-                pdfPath,
+                absPdfPath,
                 constants.wdExportFormatPDF,
                 Item=constants.wdExportDocumentWithMarkup,
                 CreateBookmarks=constants.wdExportCreateHeadingBookmarks
             )
+            doc.Close(False)
             word.Quit(constants.wdDoNotSaveChanges)
+
+            # 清理 COM
+            pythoncom.CoUninitialize()
             return True
         except Exception as e:
             print(f"Word转PDF失败: {e}")
+            try:
+                pythoncom.CoUninitialize()
+            except:
+                pass
             return False
 
     @staticmethod
@@ -61,6 +80,14 @@ class Function:
                     image_files.append(os.path.join(imagePath, file))
             if not image_files:
                 return False
+            
+            # 使用自然排序（1.jpg, 2.jpg, 10.jpg 而不是 1.jpg, 10.jpg, 2.jpg）
+            import re
+            def natural_sort_key(s):
+                return [int(text) if text.isdigit() else text.lower()
+                        for text in re.split(r'(\d+)', os.path.basename(s))]
+            image_files.sort(key=natural_sort_key)
+            
             images = [Image.open(img).convert('RGB') for img in image_files]
             if len(images) == 1:
                 images[0].save(pdfPath, format='PDF', dpi=(150, 150))
@@ -92,8 +119,9 @@ class Function:
     def csv_to_excel(csvPath, excelPath):
         """CSV 转 Excel"""
         try:
-            data = pd.read_csv(csvPath, index_col=0)
-            data.to_excel(excelPath)
+            # 不强制设置 index_col，保留原始数据结构
+            data = pd.read_csv(csvPath)
+            data.to_excel(excelPath, index=False)
             return True
         except Exception as e:
             print(f"CSV转Excel失败: {e}")
@@ -103,8 +131,9 @@ class Function:
     def excel_to_csv(excelPath, csvPath):
         """Excel 转 CSV"""
         try:
-            data = pd.read_excel(excelPath, index_col=0)
-            data.to_csv(csvPath, encoding='utf-8')
+            # 不强制设置 index_col，保留原始数据结构
+            data = pd.read_excel(excelPath)
+            data.to_csv(csvPath, encoding='utf-8', index=False)
             return True
         except Exception as e:
             print(f"Excel转CSV失败: {e}")
@@ -112,8 +141,21 @@ class Function:
 
     @staticmethod
     def pdf_ocr(pdfPath, outputPath):
-        """PDF OCR 文字识别"""
+        """PDF OCR 文字识别（带超时控制）"""
+        import signal
+        
+        class TimeoutError(Exception):
+            pass
+        
+        def timeout_handler(signum, frame):
+            raise TimeoutError("OCR处理超时")
+        
         try:
+            # 设置超时时间（60秒）
+            if os.name != 'nt':  # Windows 不支持 signal.alarm
+                signal.signal(signal.SIGALRM, timeout_handler)
+                signal.alarm(60)
+            
             text = extract_text(pdfPath)
             if len(text.strip()) < 10:
                 pages = convert_from_path(pdfPath, 300)
@@ -124,21 +166,44 @@ class Function:
                     ) + "\n"
             with open(outputPath, 'w', encoding='utf-8') as f:
                 f.write(text)
+            
+            if os.name != 'nt':
+                signal.alarm(0)  # 取消超时
             return True
+        except TimeoutError:
+            print("PDF OCR超时")
+            return False
         except Exception as e:
+            if os.name != 'nt':
+                signal.alarm(0)
             print(f"PDF OCR失败: {e}")
             return False
 
     @staticmethod
     def image_ocr(imagePath, outputPath):
-        """图片 OCR 文字识别"""
+        """图片 OCR 文字识别（带超时控制）"""
+        import signal
+        
+        class TimeoutError(Exception):
+            pass
+        
+        def timeout_handler(signum, frame):
+            raise TimeoutError("OCR处理超时")
+        
         try:
+            # 设置超时时间（60秒）
+            if os.name != 'nt':
+                signal.signal(signal.SIGALRM, timeout_handler)
+                signal.alarm(60)
+            
             if os.path.isfile(imagePath):
                 text = pytesseract.image_to_string(
                     Image.open(imagePath), lang='chi_sim+eng'
                 )
                 with open(outputPath, 'w', encoding='utf-8') as f:
                     f.write(text)
+                if os.name != 'nt':
+                    signal.alarm(0)
                 return True
             elif os.path.isdir(imagePath):
                 all_text = ""
@@ -152,10 +217,21 @@ class Function:
                 if all_text:
                     with open(outputPath, 'w', encoding='utf-8') as f:
                         f.write(all_text)
+                    if os.name != 'nt':
+                        signal.alarm(0)
                     return True
+                if os.name != 'nt':
+                    signal.alarm(0)
                 return False
+            if os.name != 'nt':
+                signal.alarm(0)
+            return False
+        except TimeoutError:
+            print("图片 OCR超时")
             return False
         except Exception as e:
+            if os.name != 'nt':
+                signal.alarm(0)
             print(f"图片OCR失败: {e}")
             return False
 
@@ -168,9 +244,16 @@ class Function:
             for file in os.listdir(imageDir):
                 if file.lower().endswith(supported_formats):
                     image_files.append(os.path.join(imageDir, file))
-            image_files.sort()
+            
             if not image_files:
                 return False
+            
+            # 使用自然排序
+            import re
+            def natural_sort_key(s):
+                return [int(text) if text.isdigit() else text.lower()
+                        for text in re.split(r'(\d+)', os.path.basename(s))]
+            image_files.sort(key=natural_sort_key)
 
             prs = Presentation()
             prs.slide_width = Inches(16)

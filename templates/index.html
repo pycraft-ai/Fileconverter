@@ -1,143 +1,231 @@
 {% extends "base.html" %}
 {% block title %}文件转化工具 - 主页{% endblock %}
 {% block content %}
-<div class="row">
-    <div class="col-md-12">
-        <!-- 用户信息栏（炫酷玻璃卡片） -->
-        <div class="glass-card p-3 mb-4 user-info-bar">
-            <div class="row align-items-center">
-                <div class="col-md-6">
-                    <div class="d-flex align-items-center">
-                        <div class="user-avatar me-3">
-                            <i class="fas fa-user fa-2x"></i>
+<div class="main-container">
+    <!-- 欢迎横幅 -->
+    <div class="welcome-banner animate-fade-in">
+        <div class="banner-content">
+            <h1 class="banner-title">
+                <i class="fas fa-magic me-3"></i>
+                智能文件转换中心
+            </h1>
+            <p class="banner-subtitle">支持 10+ 种格式，快速、安全、高效</p>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- 左侧：用户信息卡片 -->
+        <div class="col-lg-4">
+            <div class="user-card glass-effect animate-slide-left">
+                <div class="user-header">
+                    <div class="user-avatar-wrapper">
+                        <div class="user-avatar">
+                            <i class="fas fa-user"></i>
                         </div>
-                        <div>
-                            <h5 class="mb-0 fw-bold">{{ user['username'] }}</h5>
-                            <small class="text-muted">
-                                <i class="fas fa-circle text-success me-1" style="font-size: 8px;"></i>
-                                在线
-                            </small>
-                        </div>
+                        <div class="status-indicator online"></div>
                     </div>
-                </div>
-                <div class="col-md-6 text-md-end mt-3 mt-md-0">
-                    {% if login_type == 'times' %}
-                    <div class="remaining-badge" id="remainingInfo">
-                        <i class="fas fa-bolt me-2"></i>
-                        <span>剩余次数: <strong>{{ user['remaining_times'] }}</strong> 次</span>
-                    </div>
-                    {% else %}
-                    <div class="remaining-badge">
-                        <i class="fas fa-calendar-alt me-2"></i>
-                        <span>过期时间: <strong>{{ user['expiration_date'] }}</strong></span>
-                    </div>
-                    {% endif %}
-                    {% if login_type == 'times' and user['remaining_times'] <= 5 %}
-                    <div class="mt-2">
-                        <span class="badge bg-warning text-dark animate-pulse">
-                            <i class="fas fa-exclamation-triangle me-1"></i>次数不足，请及时充值
+                    <div class="user-info">
+                        <h4 class="username">{{ user['username'] }}</h4>
+                        <span class="user-role">
+                            {% if user.get('is_admin') %}
+                            <i class="fas fa-crown text-warning me-1"></i>管理员
+                            {% else %}
+                            <i class="fas fa-user-circle me-1"></i>普通用户
+                            {% endif %}
                         </span>
                     </div>
+                </div>
+                
+                <div class="user-stats">
+                    {% if login_type == 'times' %}
+                    <div class="stat-item times-stat">
+                        <div class="stat-icon">
+                            <i class="fas fa-bolt"></i>
+                        </div>
+                        <div class="stat-content">
+                            <div class="stat-value" id="remainingTimes">{{ user['remaining_times'] }}</div>
+                            <div class="stat-label">剩余次数</div>
+                        </div>
+                        {% if user['remaining_times'] <= 5 %}
+                        <div class="stat-alert">
+                            <i class="fas fa-exclamation-triangle"></i>
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% else %}
+                    <div class="stat-item time-stat">
+                        <div class="stat-icon">
+                            <i class="fas fa-calendar-alt"></i>
+                        </div>
+                        <div class="stat-content">
+                            <div class="stat-value small-text">{{ user['expiration_date'] }}</div>
+                            <div class="stat-label">过期时间</div>
+                        </div>
+                    </div>
                     {% endif %}
                 </div>
+
+                <div class="quick-actions">
+                    <a href="{{ url_for('auth.logout') }}" class="btn-action logout">
+                        <i class="fas fa-sign-out-alt"></i>
+                        <span>退出登录</span>
+                    </a>
+                    {% if user.get('is_admin') %}
+                    <a href="{{ url_for('admin.admin_panel') }}" class="btn-action admin">
+                        <i class="fas fa-shield-alt"></i>
+                        <span>管理面板</span>
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- 使用提示卡片 -->
+            <div class="tips-card glass-effect animate-slide-left" style="animation-delay: 0.2s">
+                <h5 class="tips-title">
+                    <i class="fas fa-lightbulb text-warning me-2"></i>
+                    使用提示
+                </h5>
+                <ul class="tips-list">
+                    <li><i class="fas fa-check-circle text-success me-2"></i>支持批量文件处理</li>
+                    <li><i class="fas fa-check-circle text-success me-2"></i>自动识别文件格式</li>
+                    <li><i class="fas fa-check-circle text-success me-2"></i>转换完成后自动下载</li>
+                    <li><i class="fas fa-check-circle text-success me-2"></i>文件安全加密传输</li>
+                </ul>
             </div>
         </div>
 
-        <!-- 转换模式选择 -->
-        <div class="glass-card p-3 mb-4">
-            <div class="d-flex align-items-center mb-3">
-                <div class="section-icon me-2">
-                    <i class="fas fa-exchange-alt"></i>
+        <!-- 右侧：转换操作区 -->
+        <div class="col-lg-8">
+            <!-- 模式选择卡片 -->
+            <div class="conversion-card glass-effect animate-slide-right">
+                <div class="card-header-custom">
+                    <h3 class="card-title">
+                        <i class="fas fa-exchange-alt me-2"></i>
+                        选择转换模式
+                    </h3>
+                    <span class="badge-mode-count">{{ modes|length }} 种模式</span>
                 </div>
-                <h5 class="fw-bold mb-0">选择转换模式</h5>
-            </div>
-            <div class="row g-2">
-                {% for mode in modes %}
-                <div class="col-6 col-md-3 col-lg-2">
-                    <div class="mode-card">
-                        <input class="btn-check mode-radio" type="radio"
+                
+                <div class="mode-grid">
+                    {% for mode in modes %}
+                    <div class="mode-item">
+                        <input class="mode-radio" type="radio"
                                name="mode" id="mode_{{ loop.index }}"
                                value="{{ mode }}"
                                data-input-type="{{ 'file' if mode in ['word转pdf','pdf转word','pdf转图片','csv转excel','excel转csv','PDF OCR识别','图片OCR识别'] else 'directory' if mode in ['图片转pdf','图片转ppt'] else 'files' }}">
-                        <label class="btn mode-label" for="mode_{{ loop.index }}">
-                            <div class="mode-icon">
-                                {% if 'word' in mode %}<i class="fas fa-file-word"></i>
-                                {% elif 'pdf' in mode and '转' in mode and 'word' not in mode %}<i class="fas fa-file-pdf"></i>
-                                {% elif '图片' in mode and '转' in mode %}<i class="fas fa-file-image"></i>
-                                {% elif 'pdf转' in mode %}<i class="fas fa-file-pdf"></i>
-                                {% elif 'csv' in mode %}<i class="fas fa-file-csv"></i>
-                                {% elif 'excel' in mode %}<i class="fas fa-file-excel"></i>
-                                {% elif 'OCR' in mode %}<i class="fas fa-eye"></i>
-                                {% elif 'ppt' in mode %}<i class="fas fa-file-powerpoint"></i>
-                                {% elif '合并' in mode %}<i class="fas fa-object-group"></i>
-                                {% else %}<i class="fas fa-file"></i>{% endif %}
+                        <label class="mode-label" for="mode_{{ loop.index }}">
+                            <div class="mode-icon-wrapper">
+                                {% if 'word' in mode and 'pdf' not in mode %}
+                                    <i class="fas fa-file-word text-primary"></i>
+                                {% elif 'pdf' in mode and 'word' in mode %}
+                                    <i class="fas fa-file-pdf text-danger"></i>
+                                {% elif 'pdf' in mode and '图片' in mode %}
+                                    <i class="fas fa-images text-info"></i>
+                                {% elif 'pdf' in mode %}
+                                    <i class="fas fa-file-pdf text-danger"></i>
+                                {% elif '图片' in mode and 'ppt' in mode %}
+                                    <i class="fas fa-file-powerpoint text-warning"></i>
+                                {% elif '图片' in mode %}
+                                    <i class="fas fa-file-image text-success"></i>
+                                {% elif 'csv' in mode %}
+                                    <i class="fas fa-file-csv text-info"></i>
+                                {% elif 'excel' in mode %}
+                                    <i class="fas fa-file-excel text-success"></i>
+                                {% elif 'OCR' in mode %}
+                                    <i class="fas fa-eye text-purple"></i>
+                                {% elif '合并' in mode %}
+                                    <i class="fas fa-object-group text-orange"></i>
+                                {% else %}
+                                    <i class="fas fa-file text-secondary"></i>
+                                {% endif %}
                             </div>
-                            <span class="mode-text">{{ mode }}</span>
+                            <span class="mode-name">{{ mode }}</span>
+                            <div class="mode-check">
+                                <i class="fas fa-check"></i>
+                            </div>
                         </label>
                     </div>
+                    {% endfor %}
                 </div>
-                {% endfor %}
-            </div>
-        </div>
-
-        <!-- 文件上传和转换区域 -->
-        <div class="glass-card p-4">
-            <div class="d-flex align-items-center mb-3">
-                <div class="section-icon me-2">
-                    <i class="fas fa-upload"></i>
-                </div>
-                <h5 class="fw-bold mb-0">文件操作</h5>
             </div>
 
-            <div class="upload-zone" id="uploadZone">
-                <form id="convertForm" enctype="multipart/form-data">
-                    <div class="text-center py-4" id="fileInputArea">
-                        <div class="upload-icon mb-3">
-                            <i class="fas fa-cloud-upload-alt fa-3x"></i>
+            <!-- 文件上传卡片 -->
+            <div class="upload-card glass-effect animate-slide-right" style="animation-delay: 0.2s">
+                <div class="card-header-custom">
+                    <h3 class="card-title">
+                        <i class="fas fa-cloud-upload-alt me-2"></i>
+                        上传文件
+                    </h3>
+                    <span class="badge-hint" id="fileHint">
+                        <i class="fas fa-info-circle me-1"></i>请先选择转换模式
+                    </span>
+                </div>
+
+                <div class="upload-zone-modern" id="uploadZone">
+                    <form id="convertForm" enctype="multipart/form-data">
+                        <div class="upload-area" id="fileInputArea">
+                            <div class="upload-animation">
+                                <div class="cloud-icon">
+                                    <i class="fas fa-cloud-upload-alt"></i>
+                                </div>
+                                <div class="upload-arrows">
+                                    <i class="fas fa-arrow-up"></i>
+                                    <i class="fas fa-arrow-up"></i>
+                                    <i class="fas fa-arrow-up"></i>
+                                </div>
+                            </div>
+                            <h5 class="upload-title">拖拽文件到此处</h5>
+                            <p class="upload-subtitle">或点击下方按钮选择文件</p>
+                            
+                            <input class="file-input-hidden" type="file" id="fileInput"
+                                   name="file" accept="*/*">
+                            <div id="filesInputArea" class="d-none">
+                                <input class="file-input-hidden" type="file" id="filesInput"
+                                       name="files" multiple>
+                            </div>
+                            
+                            <button type="button" class="btn-select-file" id="selectFileBtn">
+                                <i class="fas fa-folder-open me-2"></i>
+                                <span>浏览文件</span>
+                            </button>
                         </div>
-                        <h6 class="text-muted">拖拽文件到此处或点击上传</h6>
-                        <input class="form-control d-none" type="file" id="fileInput"
-                               name="file" accept="*/*">
-                        <div id="filesInputArea" class="d-none">
-                            <input class="form-control d-none" type="file" id="filesInput"
-                                   name="files" multiple>
+
+                        <!-- 文件列表 -->
+                        <div id="fileList" class="file-list-section d-none">
+                            <div class="file-list-header">
+                                <h6><i class="fas fa-paperclip me-2"></i>已选择的文件</h6>
+                                <span class="file-count" id="fileCount">0 个文件</span>
+                            </div>
+                            <div class="file-list-container" id="fileListItems"></div>
                         </div>
-                        <button type="button" class="btn btn-outline-light mt-2" id="selectFileBtn">
-                            <i class="fas fa-folder-open me-1"></i>选择文件
-                        </button>
-                        <small class="d-block text-muted mt-2" id="fileHint">
-                            <i class="fas fa-info-circle me-1"></i>支持单个文件上传
-                        </small>
-                    </div>
 
-                    <div id="fileList" class="mb-3 d-none">
-                        <h6 class="fw-bold">
-                            <i class="fas fa-paperclip me-1"></i>已选择的文件：
-                        </h6>
-                        <div class="file-list-container" id="fileListItems"></div>
-                    </div>
-
-                    <div class="text-center mt-3">
-                        <button type="submit" class="btn btn-gradient btn-lg px-5" id="convertBtn" disabled>
-                            <i class="fas fa-magic me-2"></i>开始转换
-                        </button>
-                    </div>
-                </form>
-            </div>
-
-            <!-- 进度和结果区域 -->
-            <div id="resultArea" class="mt-4 d-none">
-                <div class="progress glass-progress">
-                    <div class="progress-bar progress-bar-striped progress-bar-animated"
-                         id="progressBar" style="width: 0%;">
-                        处理中...
-                    </div>
+                        <!-- 转换按钮 -->
+                        <div class="action-buttons">
+                            <button type="submit" class="btn-convert" id="convertBtn" disabled>
+                                <i class="fas fa-magic me-2"></i>
+                                <span>开始转换</span>
+                                <div class="btn-shine"></div>
+                            </button>
+                        </div>
+                    </form>
                 </div>
-                <div id="resultMessage" class="alert mt-3 result-alert" role="alert"></div>
-                <div class="text-center">
-                    <a id="downloadBtn" class="btn btn-success btn-lg d-none animate-pop-in">
-                        <i class="fas fa-download me-2"></i>下载转换后的文件
-                    </a>
+
+                <!-- 进度和结果区域 -->
+                <div id="resultArea" class="result-section d-none">
+                    <div class="progress-modern">
+                        <div class="progress-bar-modern" id="progressBar">
+                            <span class="progress-text">准备中...</span>
+                        </div>
+                    </div>
+                    
+                    <div id="resultMessage" class="result-message" role="alert"></div>
+                    
+                    <div class="download-section">
+                        <a id="downloadBtn" class="btn-download d-none">
+                            <i class="fas fa-download me-2"></i>
+                            <span>下载转换后的文件</span>
+                        </a>
+                    </div>
                 </div>
             </div>
         </div>
@@ -151,33 +239,78 @@ $(document).ready(function() {
     // 点击"选择文件"按钮触发隐藏的 file input
     $('#selectFileBtn').click(function() {
         const inputType = $('input[name="mode"]:checked').data('input-type');
+        // 优先使用当前模式对应的 input
         if (inputType === 'file') {
             $('#fileInput').click();
-        } else {
+        } else if (inputType === 'files' || inputType === 'directory') {
             $('#filesInput').click();
+        } else {
+            // 如果未选择模式，则优先使用 filesInput（支持多文件更灵活）
+            // 同时检查两个 input，哪个有文件就用哪个
+            const fileInputFiles = document.getElementById('fileInput').files;
+            const filesInputFiles = document.getElementById('filesInput').files;
+            if (fileInputFiles.length > 0) {
+                $('#fileInput').click();
+            } else if (filesInputFiles.length > 0) {
+                $('#filesInput').click();
+            } else {
+                // 都没有文件，默认使用 filesInput
+                $('#filesInput').click();
+            }
         }
     });
 
     // 模式切换时更新文件输入
     $('.mode-radio').change(function() {
         const inputType = $(this).data('input-type');
+        
+        // 记录之前的文件（在改变之前获取）
+        const prevFileInputFiles = document.getElementById('fileInput').files;
+        const prevFilesInputFiles = document.getElementById('filesInput').files;
+        
         $('#fileInput').addClass('d-none').prop('disabled', true);
         $('#filesInputArea').addClass('d-none');
         $('#filesInput').addClass('d-none').prop('disabled', true);
         $('#fileList').addClass('d-none');
-        $('#convertBtn').prop('disabled', false);
+        $('#convertBtn').prop('disabled', true);  // 默认禁用按钮
+
+        // 检查是否有旧模式的文件
+        let hasOldFiles = false;
+        if (prevFileInputFiles.length > 0 || prevFilesInputFiles.length > 0) {
+            hasOldFiles = true;
+        }
 
         if (inputType === 'file') {
             $('#fileInput').removeClass('d-none').prop('disabled', false);
             $('#fileHint').html('<i class="fas fa-info-circle me-1"></i>支持单个文件上传');
+            // 检查当前模式的 input 是否有文件
+            if (document.getElementById('fileInput').files.length > 0) {
+                $('#convertBtn').prop('disabled', false);
+            }
         } else if (inputType === 'files') {
             $('#filesInputArea').removeClass('d-none');
             $('#filesInput').removeClass('d-none').prop('disabled', false);
             $('#fileHint').html('<i class="fas fa-info-circle me-1"></i>按住 Ctrl 可选择多个文件');
+            if (document.getElementById('filesInput').files.length > 0) {
+                $('#convertBtn').prop('disabled', false);
+            }
         } else if (inputType === 'directory') {
             $('#filesInputArea').removeClass('d-none');
             $('#filesInput').removeClass('d-none').prop('disabled', false);
             $('#fileHint').html('<i class="fas fa-info-circle me-1"></i>选择文件夹中的所有图片文件');
+            if (document.getElementById('filesInput').files.length > 0) {
+                $('#convertBtn').prop('disabled', false);
+            }
+        }
+
+        // 如果切换了模式类型且有旧文件，给出提示并清空
+        if (hasOldFiles) {
+            showToast('已更换模式，请重新选择文件', 'warning');
+            // 清空之前的文件
+            const dt1 = new DataTransfer();
+            document.getElementById('fileInput').files = dt1.files;
+            const dt2 = new DataTransfer();
+            document.getElementById('filesInput').files = dt2.files;
         }
 
         updateFileList();
@@ -190,9 +323,20 @@ $(document).ready(function() {
     });
 
     function updateFileList() {
-        const files = document.getElementById('fileInput').files;
-        const filesMulti = document.getElementById('filesInput').files;
-        const fileArray = files.length > 0 ? files : filesMulti;
+        const inputType = $('input[name="mode"]:checked').data('input-type');
+        let fileArray;
+        
+        // 根据当前选择的模式来确定使用哪个 input 的文件
+        if (inputType === 'file') {
+            fileArray = document.getElementById('fileInput').files;
+        } else if (inputType === 'files' || inputType === 'directory') {
+            fileArray = document.getElementById('filesInput').files;
+        } else {
+            // 没有选择模式时，优先显示 filesInput 的文件
+            const files = document.getElementById('fileInput').files;
+            const filesMulti = document.getElementById('filesInput').files;
+            fileArray = files.length > 0 ? files : filesMulti;
+        }
 
         if (fileArray.length > 0) {
             $('#fileList').removeClass('d-none');
@@ -222,7 +366,12 @@ $(document).ready(function() {
                     '</div>'
                 );
             }
+            // 有文件时启用转换按钮
+            $('#convertBtn').prop('disabled', false);
             animateUploadZone();
+        } else {
+            // 没有文件时禁用转换按钮
+            $('#convertBtn').prop('disabled', true);
         }
     }
 
@@ -302,14 +451,22 @@ $(document).ready(function() {
                                 .addClass('animate-pop-in');
                         }
                         // 更新剩余次数
-                        if (response.remaining_times !== undefined) {
+                        if (response.remaining_times !== undefined && response.remaining_times !== null) {
                             const $info = $('#remainingInfo');
-                            $info.html(
-                                '<i class="fas fa-bolt me-2"></i>' +
-                                '<span>剩余次数: <strong>' + response.remaining_times + '</strong> 次</span>'
-                            );
-                            $info.addClass('animate-pulse');
-                            setTimeout(() => $info.removeClass('animate-pulse'), 1000);
+                            if ($info.length > 0) {
+                                // 检查是否是 times 类型（没有 data-type 属性或值为 times）
+                                const infoType = $info.data('type');
+                                if (!infoType || infoType === 'times') {
+                                    $info.html(
+                                        '<i class="fas fa-bolt me-2"></i>' +
+                                        '<span>剩余次数: <strong>' + response.remaining_times + '</strong> 次</span>'
+                                    );
+                                    $info.addClass('animate-pulse');
+                                    setTimeout(() => $info.removeClass('animate-pulse'), 1000);
+                                }
+                            } else {
+                                console.log('remainingInfo 元素不存在');
+                            }
                         }
                     } else {
                         $('#resultMessage')
@@ -348,7 +505,10 @@ $(document).ready(function() {
             '<i class="fas fa-' + icon + ' me-2"></i>' + message +
             '<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>');
         $('body').append($alert);
-        setTimeout(() => $alert.alert('close'), 3000);
+        setTimeout(() => {
+            $alert.alert('close');
+            $alert.remove();
+        }, 3000);
     }
 
     // 拖拽上传（视觉反馈）
@@ -366,11 +526,16 @@ $(document).ready(function() {
         this.classList.remove('drag-over');
         const files = e.dataTransfer.files;
         const inputType = $('input[name="mode"]:checked').data('input-type');
-        if (inputType === 'file' && files.length > 0) {
+        
+        // 如果没有选择模式，默认使用 filesInput（支持多文件）
+        if (!inputType) {
+            document.getElementById('filesInput').files = files;
+        } else if (inputType === 'file' && files.length > 0) {
+            // 单文件模式只保留第一个文件
             const dt = new DataTransfer();
             dt.items.add(files[0]);
             document.getElementById('fileInput').files = dt.files;
-        } else if (files.length > 0) {
+        } else {
             document.getElementById('filesInput').files = files;
         }
         updateFileList();

@@ -231,6 +231,8 @@ class DatabaseManager:
                 cursor.close()
                 return True, "注册成功"
         except Error as e:
+            if conn:
+                conn.rollback()  # 事务回滚
             return False, f"注册失败: {e}"
         finally:
             if conn:
@@ -331,6 +333,8 @@ class DatabaseManager:
                 cursor.close()
                 return True, f"成功更新用户 {username} 的过期时间至 {new_expiration}"
         except Error as e:
+            if conn:
+                conn.rollback()  # 事务回滚
             return False, f"更新失败: {e}"
         finally:
             if conn:
@@ -361,6 +365,8 @@ class DatabaseManager:
                 status = '锁定' if new_state == 1 else '解锁'
                 return True, f"成功{status}用户 {username}"
         except Error as e:
+            if conn:
+                conn.rollback()  # 事务回滚
             return False, f"更新失败: {e}"
         finally:
             if conn:
@@ -413,6 +419,8 @@ class DatabaseManager:
                 cursor.close()
                 return True, f"成功为用户 {username} 增加 {times_to_add} 次，当前剩余 {new_times} 次"
         except Error as e:
+            if conn:
+                conn.rollback()  # 事务回滚
             return False, f"增加次数失败: {e}"
         finally:
             if conn:
@@ -443,6 +451,8 @@ class DatabaseManager:
                 cursor.close()
                 return True, f"成功减少用户 {username} {times_to_decrease} 次，当前剩余 {new_times} 次"
         except Error as e:
+            if conn:
+                conn.rollback()  # 事务回滚
             print(f"减少次数数据库错误: {e}")
             return False, f"减少次数失败: {e}"
         finally:
