@@ -12,6 +12,10 @@
 <body>
     <!-- 动态粒子背景 -->
     <div id="particles-js"></div>
+    <style>
+    /* 颗粒画布不阻挡鼠标操作 */
+    #particles-js { pointer-events: none; }
+    </style>
 
     <!-- 导航栏 -->
     <nav class="navbar navbar-expand-lg glass-nav">
@@ -33,10 +37,24 @@
                             {% endif %}
                         </span>
                     </li>
+                    <li class="nav-item">
+                        <a class="nav-link nav-btn position-relative" href="{{ url_for('converter.contact') }}">
+                            <i class="fas fa-envelope me-1"></i>联系作者
+                            <span id="userMsgBadge" class="badge rounded-pill bg-success" 
+                                  style="display:none;font-size:10px;position:absolute;top:2px;right:2px;min-width:16px;">0</span>
+                        </a>
+                    </li>
                     {% if session.get('is_admin') %}
                     <li class="nav-item">
                         <a class="nav-link nav-btn" href="{{ url_for('admin.admin_panel') }}">
                             <i class="fas fa-shield-alt me-1"></i>管理面板
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link nav-btn position-relative" href="{{ url_for('admin.manage_contacts') }}">
+                            <i class="fas fa-inbox me-1"></i>联系消息
+                            <span id="msgBadge" class="badge rounded-pill bg-danger" 
+                                  style="display:none;font-size:10px;position:absolute;top:2px;right:2px;min-width:16px;">0</span>
                         </a>
                     </li>
                     {% endif %}
@@ -75,6 +93,90 @@
     <script src="https://cdn.bootcdn.net/ajax/libs/twitter-bootstrap/5.3.2/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.bootcdn.net/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
     <script src="https://cdn.jsdelivr.net/particles.js/2.0.0/particles.min.js"></script>
+    <script>
+    // 粒子背景 - 轻量化配置，减少CPU占用
+    document.addEventListener('DOMContentLoaded', function() {
+        if (typeof particlesJS !== 'undefined') {
+            particlesJS('particles-js', {
+                particles: {
+                    number: { value: 30, density: { enable: false } },  // 减少粒子数
+                    color: { value: '#667eea' },
+                    shape:  { type: 'circle' },
+                    opacity: { value: 0.3, random: false },
+                    size:    { value: 2, random: false },
+                    line_linked: {
+                        enable: true,
+                        distance: 120,
+                        color: '#667eea',
+                        opacity: 0.15,
+                        width: 1
+                    },
+                    move: {
+                        enable: true,
+                        speed: 1,           // 降低移动速度
+                        direction: 'none',
+                        random: false,
+                        straight: false,
+                        out_mode: 'out'
+                    }
+                },
+                interactivity: {
+                    detect_on: 'canvas',
+                    events: {
+                        onhover: { enable: false },   // 关闭鼠标交互（减少计算）
+                        onclick: { enable: false },
+                        resize: true
+                    }
+                },
+                retina_detect: false   // 关闭视网膜屏支持（减少像素量）
+            });
+        }
+    });
+    </script>
+    <script>
+    // 消息未读数 - 页面可见时才轮询，60秒一次减少请求
+    var badgeTimer = null;
+    function updateAllBadges() {
+        // 只在页面可见时请求
+        if (document.hidden) return;
+        {% if session.get('is_admin') %}
+        fetch('/admin/unread_count')
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                var badge = document.getElementById('msgBadge');
+                if (badge && data.count > 0) {
+                    badge.textContent = data.count > 99 ? '99+' : data.count;
+                    badge.style.display = 'inline';
+                } else if (badge) {
+                    badge.style.display = 'none';
+                }
+            })
+            .catch(function() {});
+        {% endif %}
+        {% if session.get('username') and not session.get('is_admin') %}
+        fetch('/api/user_unread_replies')
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                var badge = document.getElementById('userMsgBadge');
+                if (badge && data.count > 0) {
+                    badge.textContent = data.count > 99 ? '99+' : data.count;
+                    badge.style.display = 'inline';
+                } else if (badge) {
+                    badge.style.display = 'none';
+                }
+            })
+            .catch(function() {});
+        {% endif %}
+    }
+    // 页面刚加载时查一次
+    if (!document.hidden) updateAllBadges();
+    // 每60秒轮询一次（页面前台可见时才会执行）
+    badgeTimer = setInterval(updateAllBadges, 60000);
+    // 切换到前台时立即刷新
+    document.addEventListener('visibilitychange', function() {
+        if (!document.hidden) updateAllBadges();
+    });
+    </script>
     {% block scripts %}{% endblock %}
 </body>
 </html>

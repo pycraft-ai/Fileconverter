@@ -1,5 +1,6 @@
 import os
 import shutil
+import threading
 from datetime import datetime
 
 import pandas as pd
@@ -17,6 +18,9 @@ from PyPDF2 import PdfMerger
 class Function:
     """文件转换引擎（从原 File_converter.py 提取）"""
 
+    # Word COM 组件锁（COM 不是线程安全的，需要互斥访问）
+    _word_lock = threading.Lock()
+
     @staticmethod
     def word_to_pdf(wordPath, pdfPath):
         """
@@ -24,39 +28,40 @@ class Function:
         注意: 需要本机安装 Microsoft Word，仅 Windows 可用
         """
         import pythoncom  # 添加 COM 初始化
-        try:
-            # 初始化 COM 组件（线程级别）
-            pythoncom.CoInitialize()
-
-            from win32com.client import constants, gencache
-            word = gencache.EnsureDispatch('Word.Application')
-            word.DisplayAlerts = 0  # 不显示警告对话框
-            word.Visible = False    # 不显示 Word 窗口
-
-            # 转换为绝对路径并确保使用长路径格式
-            absWordPath = os.path.abspath(wordPath)
-            absPdfPath = os.path.abspath(pdfPath)
-
-            doc = word.Documents.Open(absWordPath, ReadOnly=1)
-            doc.ExportAsFixedFormat(
-                absPdfPath,
-                constants.wdExportFormatPDF,
-                Item=constants.wdExportDocumentWithMarkup,
-                CreateBookmarks=constants.wdExportCreateHeadingBookmarks
-            )
-            doc.Close(False)
-            word.Quit(constants.wdDoNotSaveChanges)
-
-            # 清理 COM
-            pythoncom.CoUninitialize()
-            return True
-        except Exception as e:
-            print(f"Word转PDF失败: {e}")
+        with Function._word_lock:
             try:
+                # 初始化 COM 组件（线程级别）
+                pythoncom.CoInitialize()
+
+                from win32com.client import constants, gencache
+                word = gencache.EnsureDispatch('Word.Application')
+                word.DisplayAlerts = 0  # 不显示警告对话框
+                word.Visible = False    # 不显示 Word 窗口
+
+                # 转换为绝对路径并确保使用长路径格式
+                absWordPath = os.path.abspath(wordPath)
+                absPdfPath = os.path.abspath(pdfPath)
+
+                doc = word.Documents.Open(absWordPath, ReadOnly=1)
+                doc.ExportAsFixedFormat(
+                    absPdfPath,
+                    constants.wdExportFormatPDF,
+                    Item=constants.wdExportDocumentWithMarkup,
+                    CreateBookmarks=constants.wdExportCreateHeadingBookmarks
+                )
+                doc.Close(False)
+                word.Quit(constants.wdDoNotSaveChanges)
+
+                # 清理 COM
                 pythoncom.CoUninitialize()
-            except:
-                pass
-            return False
+                return True
+            except Exception as e:
+                print(f"Word转PDF失败: {e}")
+                try:
+                    pythoncom.CoUninitialize()
+                except:
+                    pass
+                return False
 
     @staticmethod
     def pdf_to_word(pdfPath, wordPath):
@@ -72,8 +77,9 @@ class Function:
 
     @staticmethod
     def image_to_pdf(imagePath, pdfPath):
-        """图片 转 PDF"""
+        """图片 转 PDF（逐张处理，避免内存OOM）"""
         try:
+            import re
             image_files = []
             for file in os.listdir(imagePath):
                 if file.lower().endswith(('.jpg', '.jpeg', '.png')):
@@ -81,21 +87,30 @@ class Function:
             if not image_files:
                 return False
             
-            # 使用自然排序（1.jpg, 2.jpg, 10.jpg 而不是 1.jpg, 10.jpg, 2.jpg）
-            import re
+            # 使用自然排序
             def natural_sort_key(s):
                 return [int(text) if text.isdigit() else text.lower()
                         for text in re.split(r'(\d+)', os.path.basename(s))]
             image_files.sort(key=natural_sort_key)
             
-            images = [Image.open(img).convert('RGB') for img in image_files]
-            if len(images) == 1:
-                images[0].save(pdfPath, format='PDF', dpi=(150, 150))
+            # 逐张处理，不一次加载所有图片到内存
+            first_img = Image.open(image_files[0]).convert('RGB')
+            if len(image_files) == 1:
+                first_img.save(pdfPath, format='PDF', dpi=(150, 150))
+                first_img.close()
             else:
-                images[0].save(
+                # 逐张打开、添加、关闭
+                rest_images = []
+                for img_path in image_files[1:]:
+                    img = Image.open(img_path).convert('RGB')
+                    rest_images.append(img)
+                first_img.save(
                     pdfPath, format='PDF', dpi=(150, 150),
-                    save_all=True, append_images=images[1:]
+                    save_all=True, append_images=rest_images
                 )
+                first_img.close()
+                for img in rest_images:
+                    img.close()
             return True
         except Exception as e:
             print(f"图片转PDF失败: {e}")

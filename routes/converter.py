@@ -120,7 +120,8 @@ def index():
         'index.html',
         modes=MODE_LIST,
         user=user,
-        login_type=session.get('login_type', 'times')
+        login_type=session.get('login_type', 'times'),
+        announcements=DatabaseManager.get_active_announcements(5)[1] if DatabaseManager.get_active_announcements(5)[0] else []
     )
 
 
@@ -156,8 +157,6 @@ def convert():
     try:
         # 处理文件上传
         input_paths = []
-        print(f"调试 - mode: {mode}, input_type: {input_type}")
-        print(f"调试 - 请求文件: {list(request.files.keys())}")
 
         if input_type == 'file':
             file = request.files.get('file')
@@ -272,8 +271,6 @@ def convert():
                 base, _ = os.path.splitext(output_path)
                 output_path = base + ext
 
-            print(f"输出路径: {output_path}")
-
             func_name = MODE_TO_FUNCTION.get(mode)
             if not func_name:
                 return jsonify({'success': False, 'message': '无效的转换模式'})
@@ -282,9 +279,21 @@ def convert():
                 result = getattr(Function, func_name)(input_paths[0], output_path)
             except Exception as conv_err:
                 print(f"转换异常: {conv_err}")
+                # 记录失败日志
+                DatabaseManager.log_conversion(
+                    session['username'], mode,
+                    ', '.join([os.path.basename(p) for p in input_paths]),
+                    False, f'转换异常: {str(conv_err)}'
+                )
                 return jsonify({'success': False, 'message': f'转换过程出错: {str(conv_err)}'})
 
         if result:
+            # 记录成功日志
+            filename_list = ', '.join([os.path.basename(p) for p in input_paths])
+            DatabaseManager.log_conversion(
+                session['username'], mode, filename_list, True, '转换成功'
+            )
+            
             # 扣除使用次数（并检查返回值）
             remaining_times = None
             if login_type == 'times':
@@ -302,7 +311,11 @@ def convert():
             # 重新获取用户信息以确保数据一致性
             updated_user = DatabaseManager.get_user_by_username(session['username'])
             if updated_user:
-                session['remaining_times'] = updated_user.get('remaining_times', remaining_times or 0)
+                current_remaining = updated_user.get('remaining_times', 0)
+                session['remaining_times'] = current_remaining
+                # 如果没有从扣减消息中获取到，使用数据库的值
+                if remaining_times is None:
+                    remaining_times = current_remaining
             else:
                 session['remaining_times'] = remaining_times or session.get('remaining_times', 0)
 
@@ -315,9 +328,19 @@ def convert():
                 'remaining_times': remaining_times
             })
         else:
+            # 记录失败日志
+            filename_list = ', '.join([os.path.basename(p) for p in input_paths])
+            DatabaseManager.log_conversion(
+                session['username'], mode, filename_list, False, '转换失败'
+            )
             return jsonify({'success': False, 'message': '转换失败，请检查文件格式或联系管理员'})
 
     except Exception as e:
+        # 记录异常日志
+        mode = request.form.get('mode', '未知')
+        DatabaseManager.log_conversion(
+            session.get('username', '未知'), mode, '', False, f'系统异常: {str(e)}'
+        )
         return jsonify({'success': False, 'message': f'转换出错: {str(e)}'})
 
 
@@ -338,3 +361,52 @@ def download(filename):
         return jsonify({'success': False, 'message': '文件不存在或已过期'})
 
     return send_file(safe_path, as_attachment=True)
+
+
+@converter_bp.route('/contact', methods=['GET', 'POST'])
+def contact():
+    """联系作者页面"""
+    if 'username' not in session:
+        return redirect(url_for('auth.login'))
+    
+    username = session['username']
+    
+    if request.method == 'POST':
+        subject = request.form.get('subject', '').strip()
+        message = request.form.get('message', '').strip()
+        
+        if not subject or not message:
+            return jsonify({'success': False, 'message': '请填写主题和内容'})
+        
+        success, msg = DatabaseManager.submit_contact_message(
+            subject=subject,
+            message=message,
+            username=username,
+            name=session.get('username', ''),
+            email=''
+        )
+        return jsonify({'success': success, 'message': msg})
+    
+    # 标记本次访问时间（用于未读回复提醒）
+    session['contact_visit_time'] = datetime.now().isoformat()
+    
+    # 获取当前用户的历史消息
+    success, my_messages, total = DatabaseManager.get_messages_by_username(username)
+    if not success:
+        my_messages = []
+        total = 0
+    
+    return render_template('contact.html', my_messages=my_messages, total=total)
+
+
+@converter_bp.route('/api/user_unread_replies')
+def user_unread_replies():
+    """获取用户未读回复数"""
+    if 'username' not in session:
+        return jsonify({'count': 0})
+    
+    username = session['username']
+    visit_time = session.get('contact_visit_time')
+    
+    count = DatabaseManager.get_unread_reply_count(username, visit_time)
+    return jsonify({'count': count})

@@ -1,7 +1,9 @@
-from flask import Flask
+from flask import Flask, request
 from config import Config
 from database.db_manager import DatabaseManager
 import os
+import time
+from concurrent.futures import ThreadPoolExecutor
 # 导入蓝图
 from routes.auth import auth_bp
 from routes.converter import converter_bp
@@ -15,6 +17,79 @@ app.config['SECRET_KEY'] = Config.SECRET_KEY
 app.register_blueprint(auth_bp)
 app.register_blueprint(converter_bp)
 app.register_blueprint(admin_bp)
+
+# 全局线程池，复用线程执行异步日志写入
+log_executor = ThreadPoolExecutor(max_workers=2)
+
+
+@app.before_request
+def before_request():
+    """请求前处理：检查IP黑名单并记录访问日志"""
+    # 获取真实IP地址（考虑代理情况）
+    if request.headers.getlist("X-Forwarded-For"):
+        ip_address = request.headers.getlist("X-Forwarded-For")[0].split(',')[0]
+    else:
+        ip_address = request.remote_addr
+    
+    # 检查IP是否在黑名单中
+    is_blocked, block_info = DatabaseManager.is_ip_blocked(ip_address)
+    if is_blocked:
+        reason = block_info.get('reason', '未知原因') if block_info else '未知原因'
+        return f'您的IP已被封禁，原因：{reason}', 403
+    
+    # 记录请求开始时间
+    request.start_time = time.time()
+
+
+@app.after_request
+def after_request(response):
+    """请求后处理：记录访问日志"""
+    try:
+        # 获取真实IP地址
+        if request.headers.getlist("X-Forwarded-For"):
+            ip_address = request.headers.getlist("X-Forwarded-For")[0].split(',')[0]
+        else:
+            ip_address = request.remote_addr
+        
+        # 计算响应时间
+        response_time = 0
+        if hasattr(request, 'start_time'):
+            response_time = time.time() - request.start_time
+        
+        # 在启动线程前先获取所有需要的数据（避免请求上下文问题）
+        log_data = {
+            'ip_address': ip_address,
+            'request_url': request.url,
+            'request_method': request.method,
+            'user_agent': request.user_agent.string,
+            'referer': request.referrer or '',
+            'status_code': response.status_code,
+            'response_time': response_time
+        }
+        
+        # 使用线程池异步记录日志，避免每次请求都创建新线程
+        log_executor.submit(_log_access, log_data)
+        
+    except Exception as e:
+        print(f"记录访问日志错误: {e}")
+    
+    return response
+
+
+def _log_access(data):
+    """线程池任务：记录IP访问日志"""
+    try:
+        DatabaseManager.log_ip_access(
+            ip_address=data['ip_address'],
+            request_url=data['request_url'],
+            request_method=data['request_method'],
+            user_agent=data['user_agent'],
+            referer=data['referer'],
+            status_code=data['status_code'],
+            response_time=data['response_time']
+        )
+    except Exception as e:
+        print(f"异步记录IP访问日志失败: {e}")
 
 
 @app.errorhandler(404)
@@ -41,4 +116,4 @@ if __name__ == '__main__':
         print("数据库初始化完成")
 
     # 启动 Flask 开发服务器
-    app.run(host='127.0.0.1', port=5000, debug=True)
+    app.run(host='0.0.0.0', port=5000, debug=True)
