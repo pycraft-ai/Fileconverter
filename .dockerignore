@@ -1,0 +1,10 @@
+.venv*
+__pycache__
+*.pyc
+.env
+.git
+.gitignore
+node_modules
+SETUP.md
+start.bat
+docker-compose.yml

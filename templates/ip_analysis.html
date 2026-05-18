@@ -16,7 +16,7 @@
             <div class="row align-items-center mb-3">
                 <div class="col-md-6">
                     <form method="GET" action="{{ url_for('admin.ip_analysis') }}" class="d-flex gap-2">
-                        <label class="form-label mb-0 text-white">统计时间范围：</label>
+                        <label class="form-label mb-0" style="color: #555;">统计时间范围：</label>
                         <select name="hours" class="form-select form-select-sm" style="width: auto;" onchange="this.form.submit()">
                             <option value="1" {% if hours == 1 %}selected{% endif %}>最近1小时</option>
                             <option value="6" {% if hours == 6 %}selected{% endif %}>最近6小时</option>
@@ -29,7 +29,7 @@
                     </form>
                 </div>
                 <div class="col-md-6 text-end">
-                    <button class="btn btn-sm btn-outline-light" onclick="location.reload()">
+                    <button class="btn btn-sm btn-outline-secondary" onclick="location.reload()">
                         <i class="fas fa-sync-alt me-1"></i>刷新数据
                     </button>
                     <button class="btn btn-sm btn-info ms-2" onclick="refreshIpLocations()">

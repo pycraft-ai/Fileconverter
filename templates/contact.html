@@ -51,8 +51,8 @@
             {% if my_messages %}
             <div class="list-group list-group-flush">
                 {% for msg in my_messages %}
-                <div class="list-group-item bg-transparent text-white border-secondary mb-2" 
-                     style="border-radius:10px;border:1px solid rgba(255,255,255,0.08);">
+                <div class="list-group-item bg-transparent mb-2" 
+                     style="border-radius:10px;border:1px solid rgba(0,0,0,0.08);color:#333;">
                     <div class="d-flex justify-content-between align-items-start">
                         <div>
                             <span class="badge bg-info me-2">{{ msg.subject }}</span>
@@ -64,11 +64,11 @@
                         <span class="badge bg-secondary">等待回复</span>
                         {% endif %}
                     </div>
-                    <div class="mt-2" style="white-space:pre-wrap;color:rgba(255,255,255,0.8);">{{ msg.message }}</div>
+                    <div class="mt-2" style="white-space:pre-wrap;color:#555;">{{ msg.message }}</div>
                     {% if msg.reply %}
                     <div class="mt-2 p-3" style="background:rgba(78,205,196,0.1);border-left:3px solid #4ecdc4;border-radius:6px;">
                         <small class="text-info"><i class="fas fa-reply me-1"></i>作者回复 ({{ msg.replied_at }})</small>
-                        <div class="mt-1" style="white-space:pre-wrap;color:rgba(255,255,255,0.9);">{{ msg.reply }}</div>
+                        <div class="mt-1" style="white-space:pre-wrap;color:#333;">{{ msg.reply }}</div>
                     </div>
                     {% endif %}
                 </div>

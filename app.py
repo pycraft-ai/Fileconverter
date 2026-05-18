@@ -1,4 +1,4 @@
-from flask import Flask, request
+from flask import Flask, request,abort
 from config import Config
 from database.db_manager import DatabaseManager
 import os
@@ -24,9 +24,16 @@ log_executor = ThreadPoolExecutor(max_workers=2)
 
 @app.before_request
 def before_request():
+    # if request.path == "/login":
+    #     key = request.args.get("key")
+    #     if key != "your_password":
+    #         abort(403)
     """请求前处理：检查IP黑名单并记录访问日志"""
     # 获取真实IP地址（考虑代理情况）
-    if request.headers.getlist("X-Forwarded-For"):
+    # 正确取IP（兼容 Cloudflare 内网穿透）
+    if request.headers.get("CF-Connecting-IP"):
+        ip_address = request.headers.get("CF-Connecting-IP")
+    elif request.headers.getlist("X-Forwarded-For"):
         ip_address = request.headers.getlist("X-Forwarded-For")[0].split(',')[0]
     else:
         ip_address = request.remote_addr
@@ -46,7 +53,10 @@ def after_request(response):
     """请求后处理：记录访问日志"""
     try:
         # 获取真实IP地址
-        if request.headers.getlist("X-Forwarded-For"):
+        # 正确取IP（兼容 Cloudflare 内网穿透）
+        if request.headers.get("CF-Connecting-IP"):
+            ip_address = request.headers.get("CF-Connecting-IP")
+        elif request.headers.getlist("X-Forwarded-For"):
             ip_address = request.headers.getlist("X-Forwarded-For")[0].split(',')[0]
         else:
             ip_address = request.remote_addr
@@ -116,4 +126,4 @@ if __name__ == '__main__':
         print("数据库初始化完成")
 
     # 启动 Flask 开发服务器
-    app.run(host='0.0.0.0', port=5000, debug=True)
+    app.run(host='0.0.0.0', port=5000, debug=False)

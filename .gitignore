@@ -3,6 +3,7 @@ uploads/
 outputs/
 __pycache__/
 *.pyc
+*.md
 
 # 环境配置
 .env
