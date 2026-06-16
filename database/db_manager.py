@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from functools import lru_cache
 
 import mysql.connector
-from mysql.connector import Error
+from mysql.connector import Error, pooling
 
 # 导入配置
 import sys
@@ -21,9 +21,26 @@ from config import Config
 class DatabaseManager:
     """数据库管理器（从原 File_converter.py 提取）"""
 
-    # 连接池
-    connection_pool = queue.Queue(maxsize=10)
-    pool_lock = threading.Lock()
+    # 使用 mysql-connector 内置连接池（线程安全，支持自动回收）
+    _cnx_pool = None
+    _pool_lock = threading.Lock()
+
+    @classmethod
+    def _get_pool(cls):
+        """懒加载获取连接池"""
+        if cls._cnx_pool is None:
+            with cls._pool_lock:
+                if cls._cnx_pool is None:
+                    try:
+                        cls._cnx_pool = pooling.MySQLConnectionPool(
+                            pool_name='fileconverter_pool',
+                            pool_size=Config.DB_POOL_SIZE,
+                            **Config.DB_CONFIG
+                        )
+                    except Error as e:
+                        print(f"创建连接池失败: {e}")
+                        return None
+        return cls._cnx_pool
 
     @classmethod
     def check_mysql_service(cls):
@@ -42,39 +59,36 @@ class DatabaseManager:
 
     @classmethod
     def get_connection(cls):
-        """从连接池获取可用连接"""
+        """从连接池获取可用连接（使用 mysql-connector 内置连接池，避免锁竞争）"""
         try:
-            with cls.pool_lock:
-                if not cls.connection_pool.empty():
-                    conn = cls.connection_pool.get()
-                    try:
-                        # 用快速查询替代 ping，减少网络往返
-                        cursor = conn.cursor()
-                        cursor.execute("SELECT 1")
-                        cursor.close()
-                        return conn
-                    except Exception:
-                        # 连接已失效，放弃它，新建一个
+            pool = cls._get_pool()
+            if pool:
+                return pool.get_connection()
+            # 降级：直接创建连接
+            return cls.create_connection()
+        except Error as e:
+            print(f"获取数据库连接错误: {e}")
+            # 连接池可能失效，尝试直接创建
+            try:
+                return cls.create_connection()
+            except Exception:
+                return None
+
+    @classmethod
+    def return_connection(cls, conn):
+        """将连接返回到连接池"""
+        try:
+            if conn:
+                try:
+                    # 检查连接是否仍然有效
+                    if conn.is_connected():
+                        conn.close()  # mysql-connector 内置池的连接 close() 即归还
+                    else:
                         try:
                             conn.close()
                         except Exception:
                             pass
-                        return cls.create_connection()
-                else:
-                    return cls.create_connection()
-        except Exception as e:
-            print(f"获取数据库连接错误: {e}")
-            return None
-
-    @classmethod
-    def return_connection(cls, conn):
-        """将连接返回到连接池（只放回有效的连接）"""
-        try:
-            with cls.pool_lock:
-                if conn and not cls.connection_pool.full():
-                    # 不执行 ping，直接放回池中，下次使用时验证
-                    cls.connection_pool.put(conn)
-                elif conn:
+                except Exception:
                     try:
                         conn.close()
                     except Exception:
@@ -92,12 +106,20 @@ class DatabaseManager:
             print(f"数据库连接错误: {e}")
             return None
 
+    @classmethod
+    def shutdown_pool(cls):
+        """关闭连接池（应用退出时调用）"""
+        if cls._cnx_pool:
+            try:
+                # mysql-connector 内置池没有显式关闭方法
+                # 但可以通过设置 None 让 GC 回收
+                cls._cnx_pool = None
+            except Exception:
+                pass
+
     @staticmethod
     def initialize_database():
         """初始化数据库和表"""
-        # 先清空旧的连接池（防止上次残留的失效连接）
-        DatabaseManager._clear_connection_pool()
-
         try:
             conn = DatabaseManager.create_connection()
             if conn:
@@ -111,9 +133,9 @@ class DatabaseManager:
 
                 cursor.execute("USE spider")
 
+                # --- 用户表 ---
                 cursor.execute("SHOW TABLES LIKE 'file_conversion_users'")
                 table_exists = cursor.fetchone()
-
                 if not table_exists:
                     cursor.execute("""
                         CREATE TABLE file_conversion_users (
@@ -127,22 +149,32 @@ class DatabaseManager:
                             expiration_date DATETIME,
                             remaining_times INT DEFAULT 20,
                             created_at      DATETIME DEFAULT CURRENT_TIMESTAMP,
-                            updated_at      DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-                        )
+                            updated_at      DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                            INDEX idx_username (username),
+                            INDEX idx_email (email)
+                        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
                     """)
                 else:
-                    cursor.execute(
-                        "SHOW COLUMNS FROM file_conversion_users LIKE 'remaining_times'"
-                    )
+                    # 补充缺失列
+                    cursor.execute("SHOW COLUMNS FROM file_conversion_users LIKE 'remaining_times'")
                     column_exists = cursor.fetchone()
                     if not column_exists:
                         cursor.execute(
                             "ALTER TABLE file_conversion_users ADD COLUMN remaining_times INT DEFAULT 20"
                         )
-                        try: cursor.fetchall()  # 消费 ALTER TABLE 结果
+                        try: cursor.fetchall()
+                        except: pass
+                    # 补充索引（忽略已存在的错误）
+                    for stmt in [
+                        "ALTER TABLE file_conversion_users ADD INDEX idx_username (username)",
+                        "ALTER TABLE file_conversion_users ADD INDEX idx_email (email)"
+                    ]:
+                        try: cursor.execute(stmt)
+                        except Error: pass
+                        try: cursor.fetchall()
                         except: pass
 
-                # 创建操作日志表
+                # --- 日志表 ---
                 cursor.execute("SHOW TABLES LIKE 'conversion_logs'")
                 log_table_exists = cursor.fetchone()
                 if not log_table_exists:
@@ -156,11 +188,20 @@ class DatabaseManager:
                             message         TEXT,
                             operation_time  DATETIME DEFAULT CURRENT_TIMESTAMP,
                             INDEX idx_username (username),
-                            INDEX idx_operation_time (operation_time)
+                            INDEX idx_operation_time (operation_time),
+                            INDEX idx_user_time (username, operation_time)
                         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
                     """)
+                else:
+                    for stmt in [
+                        "ALTER TABLE conversion_logs ADD INDEX idx_user_time (username, operation_time)"
+                    ]:
+                        try: cursor.execute(stmt)
+                        except Error: pass
+                        try: cursor.fetchall()
+                        except: pass
 
-                # 创建公告表
+                # --- 公告表 ---
                 cursor.execute("SHOW TABLES LIKE 'announcements'")
                 announce_table_exists = cursor.fetchone()
                 if not announce_table_exists:
@@ -176,11 +217,11 @@ class DatabaseManager:
                             created_at      DATETIME DEFAULT CURRENT_TIMESTAMP,
                             updated_at      DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                             INDEX idx_active (is_active),
-                            INDEX idx_priority (priority DESC)
+                            INDEX idx_active_priority (is_active, priority)
                         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
                     """)
 
-                # 创建IP访问记录表
+                # --- IP访问记录表 ---
                 cursor.execute("SHOW TABLES LIKE 'ip_access_logs'")
                 ip_log_table_exists = cursor.fetchone()
                 if not ip_log_table_exists:
@@ -200,47 +241,35 @@ class DatabaseManager:
                             latitude        DECIMAL(10, 6),
                             longitude       DECIMAL(10, 6),
                             INDEX idx_ip (ip_address),
-                            INDEX idx_access_time (access_time)
+                            INDEX idx_access_time (access_time),
+                            INDEX idx_ip_time (ip_address, access_time),
+                            INDEX idx_access_time_loc (access_time, latitude, longitude)
                         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
                     """)
                 else:
-                    # 检查并添加缺失的字段（用于已有表的升级）
-                    cursor.execute("SHOW COLUMNS FROM ip_access_logs LIKE 'country'")
-                    if not cursor.fetchone():
-                        cursor.execute("ALTER TABLE ip_access_logs ADD COLUMN country VARCHAR(100)")
-                        cursor.fetchall()  # 消费 ALTER TABLE 的结果
-                    
-                    cursor.execute("SHOW COLUMNS FROM ip_access_logs LIKE 'city'")
-                    if not cursor.fetchone():
-                        cursor.execute("ALTER TABLE ip_access_logs ADD COLUMN city VARCHAR(100)")
-                        cursor.fetchall()
-                    
-                    cursor.execute("SHOW COLUMNS FROM ip_access_logs LIKE 'latitude'")
-                    if not cursor.fetchone():
-                        cursor.execute("ALTER TABLE ip_access_logs ADD COLUMN latitude DECIMAL(10, 6)")
-                        cursor.fetchall()
-                    
-                    cursor.execute("SHOW COLUMNS FROM ip_access_logs LIKE 'longitude'")
-                    if not cursor.fetchone():
-                        cursor.execute("ALTER TABLE ip_access_logs ADD COLUMN longitude DECIMAL(10, 6)")
-                        cursor.fetchall()
+                    # 补充字段
+                    for col, col_type in [
+                        ('country', 'VARCHAR(100)'),
+                        ('city', 'VARCHAR(100)'),
+                        ('latitude', 'DECIMAL(10, 6)'),
+                        ('longitude', 'DECIMAL(10, 6)')
+                    ]:
+                        cursor.execute(f"SHOW COLUMNS FROM ip_access_logs LIKE '{col}'")
+                        if not cursor.fetchone():
+                            cursor.execute(f"ALTER TABLE ip_access_logs ADD COLUMN {col} {col_type}")
+                            try: cursor.fetchall()
+                            except: pass
+                    # 补充复合索引
+                    for stmt in [
+                        "ALTER TABLE ip_access_logs ADD INDEX idx_ip_time (ip_address, access_time)",
+                        "ALTER TABLE ip_access_logs ADD INDEX idx_access_time_loc (access_time, latitude, longitude)"
+                    ]:
+                        try: cursor.execute(stmt)
+                        except Error: pass
+                        try: cursor.fetchall()
+                        except: pass
 
-                # 为已有表添加复合索引（提升查询性能）
-                # 直接尝试创建，若已存在则忽略错误，避免 SHOW INDEX 导致 "Unread result found"
-                try:
-                    cursor.execute(
-                        "ALTER TABLE ip_access_logs ADD INDEX idx_ip_time (ip_address, access_time)"
-                    )
-                except Error:
-                    pass
-                try:
-                    cursor.execute(
-                        "ALTER TABLE conversion_logs ADD INDEX idx_user_time (username, operation_time)"
-                    )
-                except Error:
-                    pass
-
-                # 创建IP黑名单表
+                # --- IP黑名单表 ---
                 cursor.execute("SHOW TABLES LIKE 'ip_blacklist'")
                 ip_blacklist_exists = cursor.fetchone()
                 if not ip_blacklist_exists:
@@ -254,11 +283,20 @@ class DatabaseManager:
                             expires_at      DATETIME,
                             is_active       BOOLEAN DEFAULT TRUE,
                             INDEX idx_ip (ip_address),
-                            INDEX idx_active (is_active)
+                            INDEX idx_active (is_active),
+                            INDEX idx_active_expires (is_active, expires_at)
                         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
                     """)
+                else:
+                    for stmt in [
+                        "ALTER TABLE ip_blacklist ADD INDEX idx_active_expires (is_active, expires_at)"
+                    ]:
+                        try: cursor.execute(stmt)
+                        except Error: pass
+                        try: cursor.fetchall()
+                        except: pass
 
-                # 创建联系消息表
+                # --- 联系消息表 ---
                 cursor.execute("SHOW TABLES LIKE 'contact_messages'")
                 contact_table_exists = cursor.fetchone()
                 if not contact_table_exists:
@@ -276,31 +314,29 @@ class DatabaseManager:
                             replied_at      DATETIME,
                             INDEX idx_read (is_read),
                             INDEX idx_created (created_at),
-                            INDEX idx_username (username)
+                            INDEX idx_username (username),
+                            INDEX idx_username_created (username, created_at)
                         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
                     """)
                 else:
-                    # 检查是否已有 username 列，没有则添加
+                    # 补充字段和索引
                     cursor.execute("SHOW COLUMNS FROM contact_messages LIKE 'username'")
                     if not cursor.fetchone():
                         cursor.execute("ALTER TABLE contact_messages ADD COLUMN username VARCHAR(50)")
-                        try: cursor.fetchall()  # 消费 ALTER TABLE 结果
+                        try: cursor.fetchall()
                         except: pass
-
-                    # 检查并添加 username 索引
-                    cursor.execute("SHOW INDEX FROM contact_messages WHERE Key_name = 'idx_username'")
-                    if not cursor.fetchone():
-                        cursor.execute(
-                            "ALTER TABLE contact_messages ADD INDEX idx_username (username)"
-                        )
+                    for stmt in [
+                        "ALTER TABLE contact_messages ADD INDEX idx_username (username)",
+                        "ALTER TABLE contact_messages ADD INDEX idx_username_created (username, created_at)"
+                    ]:
+                        try: cursor.execute(stmt)
+                        except Error: pass
                         try: cursor.fetchall()
                         except: pass
 
-                cursor.execute(
-                    "SELECT * FROM file_conversion_users WHERE username = 'admin'"
-                )
+                # 创建默认管理员
+                cursor.execute("SELECT * FROM file_conversion_users WHERE username = 'admin'")
                 admin_exists = cursor.fetchone()
-
                 if not admin_exists:
                     salt = uuid.uuid4().hex
                     password = hashlib.sha256(
@@ -318,25 +354,11 @@ class DatabaseManager:
                 cursor.close()
                 conn.close()
 
-                # 初始化连接池
-                for _ in range(3):
-                    conn = DatabaseManager.create_connection()
-                    if conn:
-                        DatabaseManager.connection_pool.put(conn)
+                # 预热连接池
+                DatabaseManager._get_pool()
 
         except Error as e:
             print(f"数据库初始化错误: {e}")
-
-    @classmethod
-    def _clear_connection_pool(cls):
-        """清空连接池"""
-        with cls.pool_lock:
-            while not cls.connection_pool.empty():
-                try:
-                    conn = cls.connection_pool.get_nowait()
-                    conn.close()
-                except Exception:
-                    pass
 
     @staticmethod
     def register_user(username, email, password, is_admin=False,

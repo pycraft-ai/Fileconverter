@@ -1,6 +1,7 @@
 import os
 import shutil
 import threading
+import signal
 from datetime import datetime
 
 import pandas as pd
@@ -15,6 +16,15 @@ from pptx.util import Inches
 from PyPDF2 import PdfMerger
 
 
+class TimeoutError(Exception):
+    """OCR处理超时异常"""
+    pass
+
+
+def _timeout_handler(signum, frame):
+    raise TimeoutError("OCR处理超时")
+
+
 class Function:
     """文件转换引擎（从原 File_converter.py 提取）"""
 
@@ -27,14 +37,23 @@ class Function:
         Word 转 PDF
         注意: 需要本机安装 Microsoft Word，仅 Windows 可用
         """
-        import pythoncom  # 添加 COM 初始化
+        import pythoncom
         with Function._word_lock:
             try:
                 # 初始化 COM 组件（线程级别）
                 pythoncom.CoInitialize()
 
-                from win32com.client import constants, gencache
-                word = gencache.EnsureDispatch('Word.Application')
+                # 清除 gen_py 缓存，解决 'CLSIDToClassMap' 错误
+                gen_py_path = os.path.join(
+                    os.environ.get('TEMP', os.environ.get('TMP', '')),
+                    'gen_py'
+                )
+                if os.path.exists(gen_py_path):
+                    shutil.rmtree(gen_py_path, ignore_errors=True)
+
+                # 使用 Dispatch 替代 EnsureDispatch，绕过缓存问题
+                from win32com.client import Dispatch
+                word = Dispatch('Word.Application')
                 word.DisplayAlerts = 0  # 不显示警告对话框
                 word.Visible = False    # 不显示 Word 窗口
 
@@ -42,15 +61,16 @@ class Function:
                 absWordPath = os.path.abspath(wordPath)
                 absPdfPath = os.path.abspath(pdfPath)
 
+                # 使用数值常量替代 constants.*，避免 Dispatch 模式下类型库加载失败
                 doc = word.Documents.Open(absWordPath, ReadOnly=1)
                 doc.ExportAsFixedFormat(
                     absPdfPath,
-                    constants.wdExportFormatPDF,
-                    Item=constants.wdExportDocumentWithMarkup,
-                    CreateBookmarks=constants.wdExportCreateHeadingBookmarks
+                    17,      # wdExportFormatPDF
+                    Item=0,  # wdExportDocumentWithMarkup
+                    CreateBookmarks=1  # wdExportCreateHeadingBookmarks
                 )
                 doc.Close(False)
-                word.Quit(constants.wdDoNotSaveChanges)
+                word.Quit(0)  # wdDoNotSaveChanges
 
                 # 清理 COM
                 pythoncom.CoUninitialize()
@@ -156,21 +176,13 @@ class Function:
 
     @staticmethod
     def pdf_ocr(pdfPath, outputPath):
-        """PDF OCR 文字识别（带超时控制）"""
-        import signal
-        
-        class TimeoutError(Exception):
-            pass
-        
-        def timeout_handler(signum, frame):
-            raise TimeoutError("OCR处理超时")
-        
+        """PDF OCR 文字识别（带超时控制，仅Linux/macOS有效）"""
         try:
-            # 设置超时时间（60秒）
-            if os.name != 'nt':  # Windows 不支持 signal.alarm
-                signal.signal(signal.SIGALRM, timeout_handler)
+            # 设置超时时间（60秒），仅非 Windows 可用
+            if os.name != 'nt':
+                signal.signal(signal.SIGALRM, _timeout_handler)
                 signal.alarm(60)
-            
+
             text = extract_text(pdfPath)
             if len(text.strip()) < 10:
                 pages = convert_from_path(pdfPath, 300)
@@ -181,9 +193,9 @@ class Function:
                     ) + "\n"
             with open(outputPath, 'w', encoding='utf-8') as f:
                 f.write(text)
-            
+
             if os.name != 'nt':
-                signal.alarm(0)  # 取消超时
+                signal.alarm(0)
             return True
         except TimeoutError:
             print("PDF OCR超时")
@@ -196,21 +208,13 @@ class Function:
 
     @staticmethod
     def image_ocr(imagePath, outputPath):
-        """图片 OCR 文字识别（带超时控制）"""
-        import signal
-        
-        class TimeoutError(Exception):
-            pass
-        
-        def timeout_handler(signum, frame):
-            raise TimeoutError("OCR处理超时")
-        
+        """图片 OCR 文字识别（带超时控制，仅Linux/macOS有效）"""
         try:
             # 设置超时时间（60秒）
             if os.name != 'nt':
-                signal.signal(signal.SIGALRM, timeout_handler)
+                signal.signal(signal.SIGALRM, _timeout_handler)
                 signal.alarm(60)
-            
+
             if os.path.isfile(imagePath):
                 text = pytesseract.image_to_string(
                     Image.open(imagePath), lang='chi_sim+eng'

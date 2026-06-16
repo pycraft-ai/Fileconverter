@@ -3,9 +3,9 @@
 {% block title %}IP访问分析 - 文件转化工具{% endblock %}
 
 {% block content %}
-<!-- 引入 Leaflet 地图库 -->
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<!-- 引入 Leaflet 地图库（defer 避免阻塞渲染） -->
+<link rel="stylesheet" href="https://cdn.staticfile.org/leaflet/1.9.4/leaflet.css" media="print" onload="this.media='all'">
+<script src="https://cdn.staticfile.org/leaflet/1.9.4/leaflet.js" defer></script>
 
 <div class="row mb-4">
     <div class="col-12">
@@ -268,7 +268,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.staticfile.org/Chart.js/4.4.1/chart.umd.min.js" defer></script>
 <script>
 // ========== 坐标转换（WGS-84 → GCJ-02 火星坐标系） ==========
 var pi = 3.1415926535897932384626;
@@ -308,10 +308,21 @@ let markers = [];
 let mapInitialized = false;
 
 document.addEventListener('DOMContentLoaded', function() {
-    setTimeout(function() {
-        initMap();
-        initTrendChart();
-    }, 300);
+    // 延迟初始化地图和图表，等待DOM完全渲染且外部库加载完毕
+    var attempts = 0;
+    function tryInit() {
+        attempts++;
+        if (typeof L !== 'undefined' && typeof Chart !== 'undefined') {
+            initMap();
+            initTrendChart();
+        } else if (attempts < 20) {
+            setTimeout(tryInit, 100);
+        } else {
+            console.error('Leaflet 或 Chart.js 加载超时');
+        }
+    }
+    // 非阻塞初始化，等待库加载完成
+    setTimeout(tryInit, 50);
 });
 
 function initMap() {

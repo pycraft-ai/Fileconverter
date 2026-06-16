@@ -26,10 +26,8 @@ body {
 
 /* ========== 导航栏 ========== */
 .glass-nav {
-    background: rgba(255, 255, 255, 0.9) !important;
-    backdrop-filter: blur(20px) !important;
-    -webkit-backdrop-filter: blur(20px) !important;
-    border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+    background: rgba(255, 255, 255, 0.95) !important;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
     z-index: 1000;
     position: relative;
 }
@@ -74,15 +72,13 @@ body {
 
 /* ========== 玻璃卡片 ========== */
 .glass-card {
-    background: rgba(255, 255, 255, 0.85);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 255, 255, 0.3);
+    background: rgba(255, 255, 255, 0.92);
+    border: 1px solid rgba(0, 0, 0, 0.06);
     border-radius: 16px;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.08);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
     position: relative;
     z-index: 1;
-    transition: transform 0.3s ease, box-shadow 0.3s ease;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
 .glass-card:hover {
@@ -105,7 +101,11 @@ body {
     justify-content: center;
     color: #fff;
     box-shadow: 0 8px 25px rgba(102, 126, 234, 0.4);
-    animation: float 3s ease-in-out infinite;
+    animation: float 3s ease-in-out infinite paused;
+}
+
+.login-card:hover .icon-circle {
+    animation-play-state: running;
 }
 
 @keyframes float {
@@ -395,7 +395,6 @@ body {
 .alert-custom {
     border-radius: 12px;
     border: none;
-    backdrop-filter: blur(10px);
     position: relative;
     z-index: 1;
 }
@@ -428,8 +427,7 @@ body {
 }
 
 .action-btn {
-    background: transparent !important;
-    backdrop-filter: blur(5px);
+    background: rgba(255, 255, 255, 0.6) !important;
     border-radius: 8px !important;
     font-size: 0.8rem;
     padding: 4px 10px !important;
@@ -443,8 +441,7 @@ body {
 
 /* ========== 模态框 ========== */
 .glass-modal {
-    background: rgba(30, 27, 75, 0.95) !important;
-    backdrop-filter: blur(30px);
+    background: rgba(30, 27, 75, 0.97) !important;
     border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 16px;
     color: #e0e0e0;
@@ -671,7 +668,6 @@ body {
     padding: 40px;
     margin-bottom: 30px;
     text-align: center;
-    backdrop-filter: blur(10px);
 }
 
 .banner-title {
@@ -690,21 +686,19 @@ body {
     margin: 0;
 }
 
-/* 玻璃效果卡片 */
+/* 玻璃效果卡片（移除 blur 以提升滚动流畅度） */
 .glass-effect {
-    background: rgba(255, 255, 255, 0.05);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.9);
+    border: 1px solid rgba(0, 0, 0, 0.06);
     border-radius: 20px;
     padding: 25px;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
-    transition: all 0.3s ease;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+    transition: all 0.2s ease;
 }
 
 .glass-effect:hover {
-    transform: translateY(-5px);
-    box-shadow: 0 12px 40px rgba(102, 126, 234, 0.3);
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(102, 126, 234, 0.15);
     border-color: rgba(102, 126, 234, 0.3);
 }
 
@@ -1299,13 +1293,17 @@ body {
     height: 100%;
     background: linear-gradient(90deg, #667eea, #764ba2, #f093fb);
     background-size: 200% 100%;
-    animation: gradientShift 2s ease infinite;
+    animation: gradientShift 2s ease infinite paused;
     border-radius: 20px;
     display: flex;
     align-items: center;
     justify-content: center;
     transition: width 0.3s ease;
     position: relative;
+}
+
+.result-section:not(.d-none) .progress-bar-modern {
+    animation-play-state: running;
 }
 
 @keyframes gradientShift {
@@ -1371,9 +1369,8 @@ body {
     top: 80px;
     left: 50%;
     transform: translateX(-50%) translateY(-20px);
-    background: rgba(15, 12, 41, 0.95);
-    backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(20, 18, 50, 0.97);
+    border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 12px;
     padding: 15px 20px;
     display: flex;

@@ -116,12 +116,17 @@ def index():
         flash('您的账户已被封禁', 'error')
         return redirect(url_for('auth.login'))
 
+    # 避免重复数据库调用：先获取结果再判断
+    ann_success, announcements = DatabaseManager.get_active_announcements(5)
+    if not ann_success:
+        announcements = []
+
     return render_template(
         'index.html',
         modes=MODE_LIST,
         user=user,
         login_type=session.get('login_type', 'times'),
-        announcements=DatabaseManager.get_active_announcements(5)[1] if DatabaseManager.get_active_announcements(5)[0] else []
+        announcements=announcements
     )
 
 

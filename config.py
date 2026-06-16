@@ -12,13 +12,24 @@ class Config:
         'docx', 'pdf', 'jpg', 'jpeg', 'png', 'csv', 'xlsx', 'ppt', 'pptx', 'txt'
     }
 
-    # MySQL 数据库配置
+    # MySQL 数据库配置（添加连接超时和自动重连）
     DB_CONFIG = {
         'host': 'localhost',
         'user': 'db_user',
         'password': 'db_password',
-        'database': 'db_name'
+        'database': 'db_name',
+        'connection_timeout': 5,
+        'autocommit': True,
+        'pool_reset_session': False,
+        'charset': 'utf8mb4',
+        'use_pure': True
     }
+
+    # 连接池配置
+    DB_POOL_SIZE = 10
+
+    # 文件清理：超过此时间的文件自动删除（秒），默认7天
+    FILE_CLEANUP_TTL = 7 * 24 * 3600
 
     # 确保上传和输出目录存在
     os.makedirs(UPLOAD_FOLDER, exist_ok=True)
