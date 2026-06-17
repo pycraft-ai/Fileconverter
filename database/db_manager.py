@@ -461,6 +461,34 @@ class DatabaseManager:
         return False, None, "登录失败"
 
     @staticmethod
+    def reset_password(email, new_password):
+        """通过邮箱重置密码"""
+        conn = None
+        try:
+            conn = DatabaseManager.get_connection()
+            if conn:
+                cursor = conn.cursor()
+                cursor.execute("SELECT id, username FROM file_conversion_users WHERE email = %s", (email,))
+                user = cursor.fetchone()
+                if not user:
+                    return False, "该邮箱未注册"
+                salt = uuid.uuid4().hex
+                password_hash = hashlib.sha256((new_password + salt).encode()).hexdigest()
+                cursor.execute(
+                    "UPDATE file_conversion_users SET password = %s, salt = %s WHERE email = %s",
+                    (password_hash, salt, email)
+                )
+                conn.commit()
+                cursor.close()
+                return True, "密码重置成功"
+        except Error as e:
+            return False, f"重置失败: {e}"
+        finally:
+            if conn:
+                DatabaseManager.return_connection(conn)
+        return False, "重置失败"
+
+    @staticmethod
     def get_user_by_username(username):
         conn = None
         try:
@@ -1396,10 +1424,10 @@ class DatabaseManager:
                         (username, since_time)
                     )
                 else:
+                    # 没有时间基准时返回 0，避免把所有历史回复都算作未读
                     cursor.execute(
                         """SELECT COUNT(*) FROM contact_messages
-                        WHERE username = %s AND reply IS NOT NULL""",
-                        (username,)
+                        WHERE 1 = 0"""
                     )
                 count = cursor.fetchone()[0]
                 cursor.close()

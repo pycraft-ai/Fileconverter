@@ -73,7 +73,7 @@
     </nav>
 
     <!-- Flash 消息 -->
-    <div class="container mt-3">
+    <div class="container mt-3" id="flashArea">
         {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
         {% for category, message in messages %}
@@ -98,6 +98,12 @@
     <script src="https://cdn.staticfile.org/twitter-bootstrap/5.3.2/js/bootstrap.bundle.min.js" defer></script>
 
     <script>
+    // Flash 消息 3 秒后自动消失
+    $('#flashArea .alert').each(function() {
+        var $el = $(this);
+        setTimeout(function() { $el.alert('close'); }, 1000);
+    });
+
     // 消息未读数 - 页面可见时才轮询，60秒一次减少请求
     var badgeTimer = null;
     function updateAllBadges() {
