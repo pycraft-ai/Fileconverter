@@ -84,6 +84,253 @@ class Function:
                 return False
 
     @staticmethod
+    def md_to_pdf(mdPath, pdfPath):
+        """
+        Markdown 转 PDF
+        策略: 先利用 markdown 库将 .md 解析为 HTML，
+        再借助 Word COM 将 HTML 渲染并导出为 PDF
+        """
+        import pythoncom
+        import markdown
+        with Function._word_lock:
+            try:
+                pythoncom.CoInitialize()
+
+                # 1. 读取 Markdown 内容
+                with open(mdPath, 'r', encoding='utf-8') as f:
+                    md_content = f.read()
+
+                # 2. Markdown → HTML（启用常用扩展）
+                md_extensions = [
+                    'tables',         # 表格支持
+                    'fenced_code',    # 围栏代码块
+                    'codehilite',     # 代码高亮
+                    'toc',            # 目录
+                    'nl2br',          # 换行转 <br>
+                ]
+                html_body = markdown.markdown(md_content, extensions=md_extensions)
+
+                # 3. 包装为完整 HTML 文档（添加基础样式）
+                html_doc = f"""<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+body {{
+    font-family: 'Microsoft YaHei', 'Segoe UI', Arial, sans-serif;
+    font-size: 14px;
+    line-height: 1.8;
+    color: #333;
+    max-width: 900px;
+    margin: 40px auto;
+    padding: 0 20px;
+}}
+h1 {{ font-size: 26px; border-bottom: 2px solid #4A90D9; padding-bottom: 8px; }}
+h2 {{ font-size: 22px; border-bottom: 1px solid #ddd; padding-bottom: 6px; }}
+h3 {{ font-size: 18px; }}
+h4 {{ font-size: 16px; }}
+pre {{ background: #f5f5f5; padding: 12px; border-radius: 6px; overflow-x: auto; }}
+code {{ background: #f0f0f0; padding: 2px 6px; border-radius: 3px; font-family: 'Consolas', 'Courier New', monospace; }}
+pre code {{ background: none; padding: 0; }}
+table {{ border-collapse: collapse; width: 100%; margin: 12px 0; }}
+th, td {{ border: 1px solid #ccc; padding: 8px 12px; text-align: left; }}
+th {{ background: #eef5fc; }}
+blockquote {{ border-left: 4px solid #4A90D9; padding-left: 16px; color: #666; margin: 12px 0; }}
+img {{ max-width: 100%; }}
+</style>
+</head>
+<body>
+{html_body}
+</body>
+</html>"""
+
+                # 4. 写入临时 HTML 文件
+                html_path = mdPath + '.tmp.html'
+                with open(html_path, 'w', encoding='utf-8') as f:
+                    f.write(html_doc)
+
+                # 5. 清除 gen_py 缓存
+                gen_py_path = os.path.join(
+                    os.environ.get('TEMP', os.environ.get('TMP', '')),
+                    'gen_py'
+                )
+                if os.path.exists(gen_py_path):
+                    shutil.rmtree(gen_py_path, ignore_errors=True)
+
+                # 6. 使用 Word COM 打开 HTML 并导出为 PDF
+                from win32com.client import Dispatch
+                word = Dispatch('Word.Application')
+                word.DisplayAlerts = 0
+                word.Visible = False
+
+                absHtmlPath = os.path.abspath(html_path)
+                absPdfPath = os.path.abspath(pdfPath)
+
+                doc = word.Documents.Open(absHtmlPath, ReadOnly=1)
+                doc.ExportAsFixedFormat(
+                    absPdfPath,
+                    17,              # wdExportFormatPDF
+                    Item=0,          # wdExportDocumentWithMarkup
+                    CreateBookmarks=1
+                )
+                doc.Close(False)
+                word.Quit(0)
+
+                # 7. 清理临时 HTML 文件
+                try:
+                    os.remove(html_path)
+                except Exception:
+                    pass
+
+                pythoncom.CoUninitialize()
+                return True
+            except Exception as e:
+                print(f"MD转PDF失败: {e}")
+                try:
+                    pythoncom.CoUninitialize()
+                except Exception:
+                    pass
+                # 清理可能残留的临时文件
+                html_path = mdPath + '.tmp.html'
+                if os.path.exists(html_path):
+                    try:
+                        os.remove(html_path)
+                    except Exception:
+                        pass
+                return False
+
+    @staticmethod
+    def excel_to_pdf(excelPath, pdfPath):
+        """
+        Excel 转 PDF
+        使用 Excel COM 组件，仅 Windows 可用
+        """
+        import pythoncom
+        with Function._word_lock:
+            try:
+                pythoncom.CoInitialize()
+
+                gen_py_path = os.path.join(
+                    os.environ.get('TEMP', os.environ.get('TMP', '')),
+                    'gen_py'
+                )
+                if os.path.exists(gen_py_path):
+                    shutil.rmtree(gen_py_path, ignore_errors=True)
+
+                from win32com.client import Dispatch
+                excel = Dispatch('Excel.Application')
+                excel.DisplayAlerts = False
+                excel.Visible = False
+
+                absExcelPath = os.path.abspath(excelPath)
+                absPdfPath = os.path.abspath(pdfPath)
+
+                wb = excel.Workbooks.Open(absExcelPath, ReadOnly=True)
+                wb.ExportAsFixedFormat(0, absPdfPath)  # 0 = xlTypePDF
+                wb.Close(False)
+                excel.Quit()
+
+                pythoncom.CoUninitialize()
+                return True
+            except Exception as e:
+                print(f"Excel转PDF失败: {e}")
+                try:
+                    pythoncom.CoUninitialize()
+                except Exception:
+                    pass
+                return False
+
+    @staticmethod
+    def ppt_to_pdf(pptPath, pdfPath):
+        """
+        PPT 转 PDF
+        使用 PowerPoint COM 组件，仅 Windows 可用
+        """
+        import pythoncom
+        with Function._word_lock:
+            try:
+                pythoncom.CoInitialize()
+
+                gen_py_path = os.path.join(
+                    os.environ.get('TEMP', os.environ.get('TMP', '')),
+                    'gen_py'
+                )
+                if os.path.exists(gen_py_path):
+                    shutil.rmtree(gen_py_path, ignore_errors=True)
+
+                from win32com.client import Dispatch
+                ppt = Dispatch('PowerPoint.Application')
+                ppt.DisplayAlerts = False
+
+                absPptPath = os.path.abspath(pptPath)
+                absPdfPath = os.path.abspath(pdfPath)
+
+                presentation = ppt.Presentations.Open(
+                    absPptPath, ReadOnly=True, WithWindow=False
+                )
+                presentation.ExportAsFixedFormat(
+                    absPdfPath, 2  # 2 = ppFixedFormatTypePDF
+                )
+                presentation.Close()
+                ppt.Quit()
+
+                pythoncom.CoUninitialize()
+                return True
+            except Exception as e:
+                print(f"PPT转PDF失败: {e}")
+                try:
+                    pythoncom.CoUninitialize()
+                except Exception:
+                    pass
+                return False
+
+    @staticmethod
+    def html_to_pdf(htmlPath, pdfPath):
+        """
+        HTML 转 PDF
+        使用 Word COM 组件打开 .html 并导出为 PDF
+        """
+        import pythoncom
+        with Function._word_lock:
+            try:
+                pythoncom.CoInitialize()
+
+                gen_py_path = os.path.join(
+                    os.environ.get('TEMP', os.environ.get('TMP', '')),
+                    'gen_py'
+                )
+                if os.path.exists(gen_py_path):
+                    shutil.rmtree(gen_py_path, ignore_errors=True)
+
+                from win32com.client import Dispatch
+                word = Dispatch('Word.Application')
+                word.DisplayAlerts = 0
+                word.Visible = False
+
+                absHtmlPath = os.path.abspath(htmlPath)
+                absPdfPath = os.path.abspath(pdfPath)
+
+                doc = word.Documents.Open(absHtmlPath, ReadOnly=1)
+                doc.ExportAsFixedFormat(
+                    absPdfPath,
+                    17,              # wdExportFormatPDF
+                    Item=0,          # wdExportDocumentWithMarkup
+                    CreateBookmarks=1
+                )
+                doc.Close(False)
+                word.Quit(0)
+
+                pythoncom.CoUninitialize()
+                return True
+            except Exception as e:
+                print(f"HTML转PDF失败: {e}")
+                try:
+                    pythoncom.CoUninitialize()
+                except Exception:
+                    pass
+                return False
+
+    @staticmethod
     def pdf_to_word(pdfPath, wordPath):
         """PDF 转 Word"""
         try:

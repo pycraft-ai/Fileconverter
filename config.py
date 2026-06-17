@@ -9,7 +9,7 @@ class Config:
     OUTPUT_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'outputs')
     MAX_CONTENT_LENGTH = 100 * 1024 * 1024  # 最大上传 100MB
     ALLOWED_EXTENSIONS = {
-        'docx', 'pdf', 'jpg', 'jpeg', 'png', 'csv', 'xlsx', 'ppt', 'pptx', 'txt'
+        'docx', 'pdf', 'jpg', 'jpeg', 'png', 'csv', 'xlsx', 'ppt', 'pptx', 'txt', 'md', 'html', 'htm'
     }
 
     # MySQL 数据库配置（添加连接超时和自动重连）

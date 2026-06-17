@@ -44,7 +44,7 @@
                 <i class="fas fa-magic me-3"></i>
                 智能文件转换中心
             </h1>
-            <p class="banner-subtitle">支持 10+ 种格式，快速、安全、高效</p>
+            <p class="banner-subtitle">支持 14+ 种格式，快速、安全、高效</p>
         </div>
     </div>
 
@@ -147,13 +147,19 @@
                         <input class="mode-radio" type="radio"
                                name="mode" id="mode_{{ loop.index }}"
                                value="{{ mode }}"
-                               data-input-type="{{ 'file' if mode in ['word转pdf','pdf转word','pdf转图片','csv转excel','excel转csv','PDF OCR识别','图片OCR识别'] else 'directory' if mode in ['图片转pdf','图片转ppt'] else 'files' }}">
+                               data-input-type="{{ 'file' if mode in ['word转pdf','pdf转word','pdf转图片','csv转excel','excel转csv','PDF OCR识别','图片OCR识别','md转pdf','excel转pdf','ppt转pdf','html转pdf'] else 'directory' if mode in ['图片转pdf','图片转ppt'] else 'files' }}">
                         <label class="mode-label" for="mode_{{ loop.index }}">
                             <div class="mode-icon-wrapper">
                                 {% if 'word' in mode and 'pdf' not in mode %}
                                     <i class="fas fa-file-word text-primary"></i>
                                 {% elif 'pdf' in mode and 'word' in mode %}
                                     <i class="fas fa-file-pdf text-danger"></i>
+                                {% elif 'pdf' in mode and 'excel' in mode %}
+                                    <i class="fas fa-file-excel text-success"></i>
+                                {% elif 'pdf' in mode and 'ppt' in mode %}
+                                    <i class="fas fa-file-powerpoint text-warning"></i>
+                                {% elif 'pdf' in mode and 'html' in mode %}
+                                    <i class="fas fa-code text-primary"></i>
                                 {% elif 'pdf' in mode and '图片' in mode %}
                                     <i class="fas fa-images text-info"></i>
                                 {% elif 'pdf' in mode %}
@@ -162,14 +168,16 @@
                                     <i class="fas fa-file-powerpoint text-warning"></i>
                                 {% elif '图片' in mode %}
                                     <i class="fas fa-file-image text-success"></i>
-                                {% elif 'csv' in mode %}
-                                    <i class="fas fa-file-csv text-info"></i>
                                 {% elif 'excel' in mode %}
                                     <i class="fas fa-file-excel text-success"></i>
+                                {% elif 'csv' in mode %}
+                                    <i class="fas fa-file-csv text-info"></i>
                                 {% elif 'OCR' in mode %}
                                     <i class="fas fa-eye text-purple"></i>
                                 {% elif '合并' in mode %}
                                     <i class="fas fa-object-group text-orange"></i>
+                                {% elif 'md' in mode %}
+                                    <i class="fab fa-markdown text-info"></i>
                                 {% else %}
                                     <i class="fas fa-file text-secondary"></i>
                                 {% endif %}
@@ -213,7 +221,7 @@
                             <p class="upload-subtitle">或点击下方按钮选择文件</p>
                             
                             <input class="file-input-hidden" type="file" id="fileInput"
-                                   name="file" accept="*/*">
+                                   name="file" accept="*/*" multiple>
                             <div id="filesInputArea" class="d-none">
                                 <input class="file-input-hidden" type="file" id="filesInput"
                                        name="files" multiple>
@@ -299,6 +307,8 @@ $(document).ready(function() {
     });
 
     // 模式切换时更新文件输入
+    let _prevInputType = null;  // 记录上一次的输入类型，用于判断是否需要清空文件
+
     $('.mode-radio').change(function() {
         const inputType = $(this).data('input-type');
         
@@ -312,7 +322,7 @@ $(document).ready(function() {
         $('#fileList').addClass('d-none');
         $('#convertBtn').prop('disabled', true);  // 默认禁用按钮
 
-        // 检查是否有旧模式的文件
+        // 检查是否有旧文件
         let hasOldFiles = false;
         if (prevFileInputFiles.length > 0 || prevFilesInputFiles.length > 0) {
             hasOldFiles = true;
@@ -320,7 +330,7 @@ $(document).ready(function() {
 
         if (inputType === 'file') {
             $('#fileInput').removeClass('d-none').prop('disabled', false);
-            $('#fileHint').html('<i class="fas fa-info-circle me-1"></i>支持单个文件上传');
+            $('#fileHint').html('<i class="fas fa-info-circle me-1"></i>可一次选择多个文件，批量转换自动打包下载');
             // 检查当前模式的 input 是否有文件
             if (document.getElementById('fileInput').files.length > 0) {
                 $('#convertBtn').prop('disabled', false);
@@ -341,8 +351,14 @@ $(document).ready(function() {
             }
         }
 
-        // 如果切换了模式类型且有旧文件，给出提示并清空
-        if (hasOldFiles) {
+        // 判断新旧模式是否使用同一个输入框
+        // 'files' 和 'directory' 都使用 filesInput，所以算同一类
+        const sameInputElement = (_prevInputType === inputType) ||
+            (_prevInputType === 'files' && inputType === 'directory') ||
+            (_prevInputType === 'directory' && inputType === 'files');
+
+        // 只有输入框类型真正改变时才清空文件
+        if (hasOldFiles && !sameInputElement) {
             showToast('已更换模式，请重新选择文件', 'warning');
             // 清空之前的文件
             const dt1 = new DataTransfer();
@@ -351,6 +367,7 @@ $(document).ready(function() {
             document.getElementById('filesInput').files = dt2.files;
         }
 
+        _prevInputType = inputType;
         updateFileList();
         animateUploadZone();
     });
@@ -393,7 +410,10 @@ $(document).ready(function() {
                     'png': 'fa-file-image text-warning',
                     'ppt': 'fa-file-powerpoint text-danger',
                     'pptx': 'fa-file-powerpoint text-danger',
-                    'txt': 'fa-file-alt text-secondary'
+                    'txt': 'fa-file-alt text-secondary',
+                    'md': 'fab fa-markdown text-info',
+                    'html': 'fas fa-code text-primary',
+                    'htm': 'fas fa-code text-primary'
                 };
                 const icon = iconMap[ext] || 'fa-file text-muted';
                 $('#fileListItems').append(
@@ -404,11 +424,15 @@ $(document).ready(function() {
                     '</div>'
                 );
             }
+            // 更新文件计数
+            $('#fileCount').text(fileArray.length + ' 个文件');
             // 有文件时启用转换按钮
             $('#convertBtn').prop('disabled', false);
             animateUploadZone();
         } else {
-            // 没有文件时禁用转换按钮
+            // 没有文件时隐藏文件列表并禁用转换按钮
+            $('#fileList').addClass('d-none');
+            $('#fileCount').text('0 个文件');
             $('#convertBtn').prop('disabled', true);
         }
     }

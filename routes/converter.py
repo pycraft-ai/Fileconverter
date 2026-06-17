@@ -17,7 +17,7 @@ converter_bp = Blueprint('converter', __name__)
 MODE_LIST = [
     'word转pdf', 'pdf转word', '图片转pdf', 'pdf转图片',
     'csv转excel', 'excel转csv', 'PDF OCR识别', '图片OCR识别',
-    '图片转ppt', 'pdf合并'
+    '图片转ppt', 'pdf合并', 'md转pdf', 'excel转pdf', 'ppt转pdf', 'html转pdf'
 ]
 
 # 每种模式需要的输入类型
@@ -32,6 +32,10 @@ MODE_INPUT_TYPE = {
     '图片OCR识别': 'file',
     '图片转ppt': 'directory',
     'pdf合并': 'files',
+    'md转pdf': 'file',
+    'excel转pdf': 'file',
+    'ppt转pdf': 'file',
+    'html转pdf': 'file',
 }
 
 # 输入文件扩展名映射
@@ -46,6 +50,10 @@ MODE_EXTENSIONS = {
     '图片OCR识别': '.jpg,.jpeg,.png',
     '图片转ppt': None,
     'pdf合并': '.pdf',
+    'md转pdf': '.md',
+    'excel转pdf': '.xlsx,.xls',
+    'ppt转pdf': '.pptx,.ppt',
+    'html转pdf': '.html,.htm',
 }
 
 # 输出文件扩展名映射
@@ -60,6 +68,10 @@ MODE_OUTPUT_EXT = {
     '图片OCR识别': '.txt',
     '图片转ppt': '.pptx',
     'pdf合并': '.pdf',
+    'md转pdf': '.pdf',
+    'excel转pdf': '.pdf',
+    'ppt转pdf': '.pdf',
+    'html转pdf': '.pdf',
 }
 
 
@@ -75,6 +87,10 @@ MODE_TO_FUNCTION = {
     '图片OCR识别': 'image_ocr',
     '图片转ppt': 'img_to_ppt',
     'pdf合并': 'merge_pdf',
+    'md转pdf': 'md_to_pdf',
+    'excel转pdf': 'excel_to_pdf',
+    'ppt转pdf': 'ppt_to_pdf',
+    'html转pdf': 'html_to_pdf',
 }
 
 
@@ -164,30 +180,36 @@ def convert():
         input_paths = []
 
         if input_type == 'file':
-            file = request.files.get('file')
-            if not file or file.filename == '':
+            # 支持批量上传多个文件
+            files = request.files.getlist('file')
+            if not files or len(files) == 0:
                 return jsonify({'success': False, 'message': '请选择文件'})
             
-            # 验证文件类型
-            if not allowed_file(file.filename, mode):
-                return jsonify({'success': False, 'message': f'不支持的文件格式，请上传 {MODE_EXTENSIONS.get(mode)} 格式的文件'})
+            for i, file in enumerate(files):
+                if not file or file.filename == '':
+                    continue
+                    
+                # 验证文件类型
+                if not allowed_file(file.filename, mode):
+                    return jsonify({'success': False, 'message': f'不支持的文件格式，请上传 {MODE_EXTENSIONS.get(mode)} 格式的文件'})
+                
+                # 检查文件大小（最大 50MB）
+                file.seek(0, 2)
+                file_size = file.tell()
+                file.seek(0)
+                if file_size > 50 * 1024 * 1024:
+                    return jsonify({'success': False, 'message': f'文件 "{file.filename}" 大小超过限制（最大 50MB）'})
+                
+                # 处理文件名
+                original_filename = file.filename
+                ext = os.path.splitext(original_filename)[1] if '.' in original_filename else ''
+                filename = f'{task_id}_{i}{ext}'
+                save_path = os.path.join(Config.UPLOAD_FOLDER, filename)
+                file.save(save_path)
+                input_paths.append(save_path)
             
-            # 检查文件大小（最大 50MB）
-            file.seek(0, 2)  # 移动到文件末尾
-            file_size = file.tell()
-            file.seek(0)  # 重置文件指针
-            if file_size > 50 * 1024 * 1024:
-                return jsonify({'success': False, 'message': '文件大小超过限制（最大 50MB）'})
-            
-            # 处理文件名，保留中文和特殊字符
-            original_filename = file.filename
-            # 获取文件扩展名
-            ext = os.path.splitext(original_filename)[1] if '.' in original_filename else ''
-            # 使用 UUID + 扩展名作为保存的文件名
-            filename = f'{task_id}{ext}'
-            save_path = os.path.join(Config.UPLOAD_FOLDER, filename)
-            file.save(save_path)
-            input_paths = [save_path]
+            if len(input_paths) == 0:
+                return jsonify({'success': False, 'message': '没有有效的文件'})
 
         elif input_type == 'files':
             files = request.files.getlist('files')
@@ -229,6 +251,7 @@ def convert():
             input_paths = [dir_path]
 
         # 确定输出路径
+        result_message = '转换成功'  # 默认消息，批量模式会覆盖
         if mode == 'pdf合并':
             output_path = os.path.join(
                 Config.OUTPUT_FOLDER, f'{task_id}_merged.pdf'
@@ -266,31 +289,56 @@ def convert():
                 input_paths[0], output_path
             )
         else:
-            output_path = os.path.join(
-                Config.OUTPUT_FOLDER,
-                f'{task_id}_{os.path.basename(input_paths[0])}'
-            )
-            # 替换扩展名
-            ext = MODE_OUTPUT_EXT.get(mode, '')
-            if ext:
-                base, _ = os.path.splitext(output_path)
-                output_path = base + ext
-
+            # 单文件模式（支持批量：逐个转换后打包下载）
             func_name = MODE_TO_FUNCTION.get(mode)
             if not func_name:
                 return jsonify({'success': False, 'message': '无效的转换模式'})
 
-            try:
-                result = getattr(Function, func_name)(input_paths[0], output_path)
-            except Exception as conv_err:
-                print(f"转换异常: {conv_err}")
-                # 记录失败日志
-                DatabaseManager.log_conversion(
-                    session['username'], mode,
-                    ', '.join([os.path.basename(p) for p in input_paths]),
-                    False, f'转换异常: {str(conv_err)}'
-                )
-                return jsonify({'success': False, 'message': f'转换过程出错: {str(conv_err)}'})
+            output_paths = []  # 收集 (输出路径, 原始文件名) 元组
+            failed_files = []
+
+            for i, input_path in enumerate(input_paths):
+                # 生成独立输出路径
+                base_name = os.path.basename(input_path)
+                output_path = os.path.join(Config.OUTPUT_FOLDER, f'{task_id}_{i}_{base_name}')
+                ext = MODE_OUTPUT_EXT.get(mode, '')
+                if ext:
+                    base, _ = os.path.splitext(output_path)
+                    output_path = base + ext
+
+                try:
+                    single_result = getattr(Function, func_name)(input_path, output_path)
+                    if single_result and os.path.exists(output_path):
+                        output_paths.append(output_path)
+                    else:
+                        failed_files.append(os.path.basename(input_path))
+                except Exception as conv_err:
+                    print(f"转换文件 {base_name} 失败: {conv_err}")
+                    failed_files.append(os.path.basename(input_path))
+
+            if not output_paths:
+                result = False
+            else:
+                result = True
+                # 单文件直接下载，多文件打包 zip
+                if len(output_paths) == 1:
+                    output_path = output_paths[0]
+                else:
+                    zip_name = f'{task_id}_batch.zip'
+                    zip_path = os.path.join(Config.OUTPUT_FOLDER, zip_name)
+                    try:
+                        with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zipf:
+                            for out_path in output_paths:
+                                zipf.write(out_path, os.path.basename(out_path))
+                        output_path = zip_path
+                    except Exception as zip_err:
+                        return jsonify({'success': False, 'message': f'打包失败: {str(zip_err)}'})
+
+                # 如果有部分失败，在 message 中提示
+                if failed_files:
+                    result_message = f'成功 {len(output_paths)} 个，失败: {", ".join(failed_files)}'
+                else:
+                    result_message = '转换成功'
 
         if result:
             # 记录成功日志
@@ -326,7 +374,7 @@ def convert():
 
             return jsonify({
                 'success': True,
-                'message': '转换成功',
+                'message': result_message,
                 'download_url': url_for(
                     'converter.download', filename=os.path.basename(output_path)
                 ),
