@@ -16,6 +16,31 @@ from pptx.util import Inches
 from PyPDF2 import PdfMerger
 
 
+# ========================
+# COM 常量定义（代替魔法数字）
+# ========================
+# Word COM 常量
+WD_READ_ONLY = 1                     # Documents.Open ReadOnly
+WD_EXPORT_FORMAT_PDF = 17            # ExportAsFixedFormat PDF 格式
+WD_EXPORT_DOCUMENT_WITH_MARKUP = 0   # Item: 导出带批注的文档
+WD_EXPORT_CREATE_BOOKMARKS = 1       # CreateBookmarks: 创建标题书签
+WD_DO_NOT_SAVE_CHANGES = 0           # Document.Close / Quit 不保存
+WD_ALERTS_NONE = 0                   # DisplayAlerts 不显示警告
+
+# Excel COM 常量
+XL_TYPE_PDF = 0                      # ExportAsFixedFormat PDF 格式
+
+# PPT COM 常量
+PP_FIXED_FORMAT_TYPE_PDF = 2         # ExportAsFixedFormat PDF 格式
+
+# PDF 转换常量
+DEFAULT_IMAGE_DPI = (150, 150)       # 图片转 PDF 默认 DPI
+PDF_TO_IMAGE_DPI = 300               # PDF 转图片 DPI
+OCR_TIMEOUT_SECONDS = 60             # OCR 最大处理时间（秒）
+SLIDE_WIDTH_INCHES = 16              # PPT 幻灯片宽度（16:9）
+SLIDE_HEIGHT_INCHES = 9              # PPT 幻灯片高度（16:9）
+
+
 class TimeoutError(Exception):
     """OCR处理超时异常"""
     pass
@@ -54,23 +79,22 @@ class Function:
                 # 使用 Dispatch 替代 EnsureDispatch，绕过缓存问题
                 from win32com.client import Dispatch
                 word = Dispatch('Word.Application')
-                word.DisplayAlerts = 0  # 不显示警告对话框
-                word.Visible = False    # 不显示 Word 窗口
+                word.DisplayAlerts = WD_ALERTS_NONE
+                word.Visible = False
 
                 # 转换为绝对路径并确保使用长路径格式
                 absWordPath = os.path.abspath(wordPath)
                 absPdfPath = os.path.abspath(pdfPath)
 
-                # 使用数值常量替代 constants.*，避免 Dispatch 模式下类型库加载失败
-                doc = word.Documents.Open(absWordPath, ReadOnly=1)
+                doc = word.Documents.Open(absWordPath, ReadOnly=WD_READ_ONLY)
                 doc.ExportAsFixedFormat(
                     absPdfPath,
-                    17,      # wdExportFormatPDF
-                    Item=0,  # wdExportDocumentWithMarkup
-                    CreateBookmarks=1  # wdExportCreateHeadingBookmarks
+                    WD_EXPORT_FORMAT_PDF,
+                    Item=WD_EXPORT_DOCUMENT_WITH_MARKUP,
+                    CreateBookmarks=WD_EXPORT_CREATE_BOOKMARKS
                 )
                 doc.Close(False)
-                word.Quit(0)  # wdDoNotSaveChanges
+                word.Quit(WD_DO_NOT_SAVE_CHANGES)
 
                 # 清理 COM
                 pythoncom.CoUninitialize()
@@ -160,21 +184,21 @@ img {{ max-width: 100%; }}
                 # 6. 使用 Word COM 打开 HTML 并导出为 PDF
                 from win32com.client import Dispatch
                 word = Dispatch('Word.Application')
-                word.DisplayAlerts = 0
+                word.DisplayAlerts = WD_ALERTS_NONE
                 word.Visible = False
 
                 absHtmlPath = os.path.abspath(html_path)
                 absPdfPath = os.path.abspath(pdfPath)
 
-                doc = word.Documents.Open(absHtmlPath, ReadOnly=1)
+                doc = word.Documents.Open(absHtmlPath, ReadOnly=WD_READ_ONLY)
                 doc.ExportAsFixedFormat(
                     absPdfPath,
-                    17,              # wdExportFormatPDF
-                    Item=0,          # wdExportDocumentWithMarkup
-                    CreateBookmarks=1
+                    WD_EXPORT_FORMAT_PDF,
+                    Item=WD_EXPORT_DOCUMENT_WITH_MARKUP,
+                    CreateBookmarks=WD_EXPORT_CREATE_BOOKMARKS
                 )
                 doc.Close(False)
-                word.Quit(0)
+                word.Quit(WD_DO_NOT_SAVE_CHANGES)
 
                 # 7. 清理临时 HTML 文件
                 try:
@@ -226,7 +250,7 @@ img {{ max-width: 100%; }}
                 absPdfPath = os.path.abspath(pdfPath)
 
                 wb = excel.Workbooks.Open(absExcelPath, ReadOnly=True)
-                wb.ExportAsFixedFormat(0, absPdfPath)  # 0 = xlTypePDF
+                wb.ExportAsFixedFormat(XL_TYPE_PDF, absPdfPath)
                 wb.Close(False)
                 excel.Quit()
 
@@ -304,21 +328,21 @@ img {{ max-width: 100%; }}
 
                 from win32com.client import Dispatch
                 word = Dispatch('Word.Application')
-                word.DisplayAlerts = 0
+                word.DisplayAlerts = WD_ALERTS_NONE
                 word.Visible = False
 
                 absHtmlPath = os.path.abspath(htmlPath)
                 absPdfPath = os.path.abspath(pdfPath)
 
-                doc = word.Documents.Open(absHtmlPath, ReadOnly=1)
+                doc = word.Documents.Open(absHtmlPath, ReadOnly=WD_READ_ONLY)
                 doc.ExportAsFixedFormat(
                     absPdfPath,
-                    17,              # wdExportFormatPDF
-                    Item=0,          # wdExportDocumentWithMarkup
-                    CreateBookmarks=1
+                    WD_EXPORT_FORMAT_PDF,
+                    Item=WD_EXPORT_DOCUMENT_WITH_MARKUP,
+                    CreateBookmarks=WD_EXPORT_CREATE_BOOKMARKS
                 )
                 doc.Close(False)
-                word.Quit(0)
+                word.Quit(WD_DO_NOT_SAVE_CHANGES)
 
                 pythoncom.CoUninitialize()
                 return True
@@ -363,7 +387,7 @@ img {{ max-width: 100%; }}
             # 逐张处理，不一次加载所有图片到内存
             first_img = Image.open(image_files[0]).convert('RGB')
             if len(image_files) == 1:
-                first_img.save(pdfPath, format='PDF', dpi=(150, 150))
+                first_img.save(pdfPath, format='PDF', dpi=DEFAULT_IMAGE_DPI)
                 first_img.close()
             else:
                 # 逐张打开、添加、关闭
@@ -372,7 +396,7 @@ img {{ max-width: 100%; }}
                     img = Image.open(img_path).convert('RGB')
                     rest_images.append(img)
                 first_img.save(
-                    pdfPath, format='PDF', dpi=(150, 150),
+                    pdfPath, format='PDF', dpi=DEFAULT_IMAGE_DPI,
                     save_all=True, append_images=rest_images
                 )
                 first_img.close()
@@ -428,7 +452,7 @@ img {{ max-width: 100%; }}
             # 设置超时时间（60秒），仅非 Windows 可用
             if os.name != 'nt':
                 signal.signal(signal.SIGALRM, _timeout_handler)
-                signal.alarm(60)
+                signal.alarm(OCR_TIMEOUT_SECONDS)
 
             text = extract_text(pdfPath)
             if len(text.strip()) < 10:
@@ -460,7 +484,7 @@ img {{ max-width: 100%; }}
             # 设置超时时间（60秒）
             if os.name != 'nt':
                 signal.signal(signal.SIGALRM, _timeout_handler)
-                signal.alarm(60)
+                signal.alarm(OCR_TIMEOUT_SECONDS)
 
             if os.path.isfile(imagePath):
                 text = pytesseract.image_to_string(
@@ -522,8 +546,8 @@ img {{ max-width: 100%; }}
             image_files.sort(key=natural_sort_key)
 
             prs = Presentation()
-            prs.slide_width = Inches(16)
-            prs.slide_height = Inches(9)
+            prs.slide_width = Inches(SLIDE_WIDTH_INCHES)
+            prs.slide_height = Inches(SLIDE_HEIGHT_INCHES)
 
             # 第一张作为封面
             first_image = image_files[0]

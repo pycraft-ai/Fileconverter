@@ -19,6 +19,14 @@ app.register_blueprint(auth_bp)
 app.register_blueprint(converter_bp)
 app.register_blueprint(admin_bp)
 
+
+# 全局模板变量：所有模板可直接使用 CDN_BASE_URL
+@app.context_processor
+def inject_global_vars():
+    return {
+        'CDN_BASE_URL': Config.CDN_BASE_URL,
+    }
+
 # 全局线程池，复用线程执行异步日志写入
 # 固定2个线程足够处理日志IO，避免创建/销毁线程开销
 log_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix='log_writer')
@@ -168,5 +176,7 @@ if __name__ == '__main__':
         DatabaseManager.initialize_database()
         print("数据库初始化完成")
 
-    # 启动 Flask 开发服务器
-    app.run(host='0.0.0.0', port=5000, debug=True)
+    # 启动 Flask 服务器
+    debug_mode = os.environ.get('FLASK_DEBUG', '0') == '1'
+    port = int(os.environ.get('PORT', 5000))
+    app.run(host='0.0.0.0', port=port, debug=debug_mode)

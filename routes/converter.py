@@ -197,8 +197,8 @@ def convert():
                 file.seek(0, 2)
                 file_size = file.tell()
                 file.seek(0)
-                if file_size > 50 * 1024 * 1024:
-                    return jsonify({'success': False, 'message': f'文件 "{file.filename}" 大小超过限制（最大 50MB）'})
+                if file_size > Config.UPLOAD_MAX_SIZE * 1024 * 1024:
+                    return jsonify({'success': False, 'message': f'文件 "{file.filename}" 大小超过限制（最大 {Config.UPLOAD_MAX_SIZE}MB）'})
                 
                 # 处理文件名
                 original_filename = file.filename

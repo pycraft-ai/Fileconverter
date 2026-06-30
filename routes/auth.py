@@ -3,6 +3,7 @@ import time
 from flask import Blueprint, render_template, request, redirect, url_for, session, flash, jsonify
 from database.db_manager import DatabaseManager
 from utils.mail import send_verify_code
+from config import Config
 
 auth_bp = Blueprint('auth', __name__)
 
@@ -19,11 +20,11 @@ def api_send_verify_code():
     if not email or '@' not in email:
         return jsonify({'success': False, 'message': '请输入有效的邮箱'})
 
-    # 60 秒内禁止重复发送
+    # 禁止重复发送
     last_send = session.get('verify_code_send_time', 0)
     now = int(time.time())
-    if now - last_send < 60:
-        remain = 60 - (now - last_send)
+    if now - last_send < Config.VERIFY_CODE_RESEND_INTERVAL:
+        remain = Config.VERIFY_CODE_RESEND_INTERVAL - (now - last_send)
         return jsonify({'success': False, 'message': f'请 {remain} 秒后再试'})
 
     code = generate_verify_code()
@@ -104,7 +105,7 @@ def register():
         if email != saved_email:
             flash('邮箱与验证码不匹配，请重新获取', 'error')
             return render_template('register.html', form=form_data)
-        if now - code_time > 300:  # 5 分钟过期
+        if now - code_time > Config.VERIFY_CODE_EXPIRE:
             flash('验证码已过期，请重新获取', 'error')
             session.pop('verify_code', None)
             session.pop('verify_code_email', None)

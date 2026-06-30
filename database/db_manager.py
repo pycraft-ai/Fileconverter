@@ -340,14 +340,16 @@ class DatabaseManager:
                 if not admin_exists:
                     salt = uuid.uuid4().hex
                     password = hashlib.sha256(
-                        ('admin_password_placeholder' + salt).encode()
+                        (os.getenv('ADMIN_PASSWORD') + salt).encode()
                     ).hexdigest()
                     cursor.execute(
                         """INSERT INTO file_conversion_users
                         (username, email, password, salt, is_admin, is_block, expiration_date, remaining_times)
                         VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
-                        ('admin', '1822778449@qq.com', password, salt,
-                         True, False, '2099-12-31 23:59:59', 9999)
+                        ('admin', os.getenv('ADMIN_QQ_MAIL'), password, salt,
+                         True, False,
+                         os.getenv('ADMIN_EXPIRATION', '2099-12-31 23:59:59'),
+                         int(os.getenv('ADMIN_REMAINING_TIMES', 9999)))
                     )
 
                 conn.commit()
@@ -939,7 +941,7 @@ class DatabaseManager:
         # 先查缓存
         now = datetime.now().timestamp()
         with DatabaseManager._ip_blocked_cache_lock:
-            if now - DatabaseManager._ip_blocked_cache_time < 60:
+            if now - DatabaseManager._ip_blocked_cache_time < Config.IP_BLOCKED_CACHE_TIME:
                 cached = DatabaseManager._ip_blocked_cache.get(ip_address)
                 if cached is not None:
                     return cached
@@ -1147,14 +1149,14 @@ class DatabaseManager:
                     return {
                         'country': '内网',
                         'city': '本地网络',
-                        'latitude': 39.9042,
-                        'longitude': 116.4074
+                        'latitude': float(os.getenv('DEFAULT_LATITUDE', 39.9042)),
+                        'longitude': float(os.getenv('DEFAULT_LONGITUDE', 116.4074))
                     }
             except ValueError:
                 pass
             
             # 调用ipapi.co API（免费，无需密钥）
-            response = requests.get(f'https://ipapi.co/{ip_address}/json/', timeout=5)
+            response = requests.get(f'https://ipapi.co/{ip_address}/json/', timeout=Config.IP_LOCATION_API_TIMEOUT)
             if response.status_code == 200:
                 data = response.json()
                 if data.get('error'):

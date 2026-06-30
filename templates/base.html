@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}文件转化工具{% endblock %}</title>
     <!-- 预连接国内 CDN -->
-    <link rel="preconnect" href="https://cdn.staticfile.org" crossorigin>
+    <link rel="preconnect" href="{{ CDN_BASE_URL }}" crossorigin>
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <!-- 关键CSS同步加载（国内 CDN） -->
-    <link href="https://cdn.staticfile.org/twitter-bootstrap/5.3.2/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.staticfile.org/font-awesome/6.4.2/css/all.min.css">
+    <link href="{{ CDN_BASE_URL }}/twitter-bootstrap/5.3.2/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{{ CDN_BASE_URL }}/font-awesome/6.4.2/css/all.min.css">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <!-- 字体：使用系统字体栈，避免 Google Fonts 国内加载慢 -->
     <style>
@@ -94,8 +94,8 @@
     </div>
 
     <!-- jQuery 必须同步加载，后续内联脚本依赖 $  -->
-    <script src="https://cdn.staticfile.org/jquery/3.7.1/jquery.min.js"></script>
-    <script src="https://cdn.staticfile.org/twitter-bootstrap/5.3.2/js/bootstrap.bundle.min.js" defer></script>
+    <script src="{{ CDN_BASE_URL }}/jquery/3.7.1/jquery.min.js"></script>
+    <script src="{{ CDN_BASE_URL }}/twitter-bootstrap/5.3.2/js/bootstrap.bundle.min.js" defer></script>
 
     <script>
     // Flash 消息 3 秒后自动消失

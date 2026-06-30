@@ -1,6 +1,7 @@
 from flask import Blueprint, render_template, request, jsonify, session, redirect, \
     url_for, flash
 from database.db_manager import DatabaseManager
+from config import Config
 
 admin_bp = Blueprint('admin', __name__)
 
@@ -216,7 +217,7 @@ def ip_analysis():
         return redirect(url_for('converter.index'))
     
     # 获取时间范围参数
-    hours = request.args.get('hours', 24, type=int)
+    hours = request.args.get('hours', Config.IP_ANALYSIS_DEFAULT_HOURS, type=int)
     
     # 获取统计数据
     success, data = DatabaseManager.get_ip_statistics(hours)
@@ -288,7 +289,7 @@ def api_ip_map_data():
     if 'username' not in session or not session.get('is_admin'):
         return jsonify({'success': False, 'message': '权限不足'})
     
-    hours = request.args.get('hours', 24, type=int)
+    hours = request.args.get('hours', Config.IP_ANALYSIS_DEFAULT_HOURS, type=int)
     
     # 获取已有地理位置的IP列表（不再自动获取位置，避免卡顿）
     success, ip_list = DatabaseManager.get_ip_map_data(hours)
@@ -347,7 +348,7 @@ def refresh_ip_locations():
                 processed += 1
             else:
                 failed += 1
-            time.sleep(0.5)  # 添加0.5秒间隔，避免API限流
+            time.sleep(Config.IP_LOCATION_REQUEST_INTERVAL)  # 请求间隔，避免API限流
         
         return jsonify({
             'success': True, 
