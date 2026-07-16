@@ -3,6 +3,11 @@ uploads/
 outputs/
 __pycache__/
 *.pyc
+*.bat
+
+# 仅跟踪 README.md，忽略其他所有 .md 文档
+*.md
+!README.md
 
 # 环境配置
 .env
