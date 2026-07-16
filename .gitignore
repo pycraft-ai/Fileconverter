@@ -3,8 +3,6 @@ uploads/
 outputs/
 __pycache__/
 *.pyc
-*.md
-*.bat
 
 # 环境配置
 .env
